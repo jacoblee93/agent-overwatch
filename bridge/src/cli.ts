@@ -537,7 +537,9 @@ async function offerFunnel(config: Config): Promise<boolean> {
     for (const args of commands) {
       console.log(`\n  $ tailscale ${args.join(" ")}`);
       const code = await new Promise<number | null>((resolve) =>
-        spawn(bin, args, { stdio: "inherit" }).on("exit", resolve).on("error", () => resolve(1)),
+        spawn(bin, args, { stdio: "inherit" })
+          .on("exit", resolve)
+          .on("error", () => resolve(1)),
       );
       if (code !== 0) {
         console.log("\n  That didn't work. If Tailscale printed a link to turn on Funnel, open it, approve,");
