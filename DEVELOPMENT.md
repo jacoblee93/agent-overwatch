@@ -128,7 +128,7 @@ Every `/api` route except `health` needs `Authorization: Bearer <token>`: the ad
 
 ## Releasing the CLI
 
-The bridge is published to npm as [`agent-overwatch`](https://www.npmjs.com/package/agent-overwatch); `bridge/README.md` is its npm page.
+The bridge is published to npm as [`@jacoblee93/agent-overwatch`](https://www.npmjs.com/package/@jacoblee93/agent-overwatch); `bridge/README.md` is its npm page.
 
 ```bash
 cd bridge
