@@ -166,7 +166,6 @@ struct ThreadDetailView: View {
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                         }
                     }
-                    linked(detail)
                     // Visible while you're at the bottom: only then do new messages scroll the view.
                     Color.clear.frame(height: 1)
                         .listRowBackground(Color.clear)
@@ -224,7 +223,7 @@ struct ThreadDetailView: View {
         if !d.pullRequests.isEmpty || !others.isEmpty {
             Section("Linked") {
                 ForEach(d.pullRequests) { pr in
-                    NavigationLink(value: Route.pullRequest(hostID: hostID, pr)) { PullRequestRow(pr: pr) }
+                    NavigationLink(value: Route.pullRequest(hostID: hostID, pr)) { PullRequestRow(pr: pr, compact: true) }
                 }
                 ForEach(others) { link in
                     Label(link.id, systemImage: link.kind == "github_pr" ? "arrow.triangle.pull" : "checklist")
@@ -260,6 +259,8 @@ struct ThreadDetailView: View {
                 }
             }
         }
+        // Below the reply box, so a linked PR doesn't push it a screen further down.
+        linked(d)
         if d.status.canMarkDone || d.status.isBusy {
             Section {
                 if d.status.canMarkDone {

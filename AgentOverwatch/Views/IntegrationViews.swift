@@ -171,6 +171,8 @@ func ciColor(_ state: String) -> Color {
 
 struct PullRequestRow: View {
     let pr: PullRequest
+    /// Smaller, for a PR linked from a thread rather than in a list of them.
+    var compact = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -179,7 +181,7 @@ struct PullRequestRow: View {
                 if pr.draft { Text("Draft").foregroundStyle(.secondary) }
             }
             .font(.caption2)
-            Text(pr.title).font(.headline).lineLimit(3)
+            Text(pr.title).font(compact ? .footnote.weight(.semibold) : .headline).lineLimit(compact ? 2 : 3)
             PullRequestBadges(pr: pr)
         }
     }
