@@ -275,13 +275,15 @@ struct AgentSettings: Codable {
 }
 
 extension Overview {
-    /// Agents you can start threads with. The bridge's built-in mock agent is for
-    /// trying things out in the simulator, so real watches don't offer it.
+    /// Agents you can start threads with. The bridge's built-in mock agent is for trying
+    /// things out, so real watches only offer it when a host has nothing else (for example
+    /// for App Review, after `overwatch agents remove claude-code`).
     var startableAgents: [NamedRef] {
         #if targetEnvironment(simulator)
         agents
         #else
-        agents.filter { $0.kind != .mock }
+        let real = agents.filter { $0.kind != .mock }
+        return real.isEmpty ? agents : real
         #endif
     }
 }

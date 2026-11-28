@@ -10,7 +10,7 @@ overwatch dirs                                  # list
 overwatch dirs remove my-project
 ```
 
-Claude Code comes configured (`npx -y @agentclientprotocol/claude-agent-acp`, using your Claude Code login), plus a mock agent that only the simulator offers, for trying things out. Add any program that speaks ACP over stdio; it runs directly (no shell), in the thread's directory:
+Claude Code comes configured (`npx -y @agentclientprotocol/claude-agent-acp`, using your Claude Code login), plus a mock agent for trying things out (the simulator always offers it; a real watch only when it's the only agent). Add any program that speaks ACP over stdio; it runs directly (no shell), in the thread's directory:
 
 ```bash
 overwatch agents add codex --name Codex -- npx -y @zed-industries/codex-acp

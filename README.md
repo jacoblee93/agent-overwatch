@@ -126,6 +126,7 @@ Everything lives in `~/.agent-overwatch/`: the config, threads, paired devices, 
 - [Setup details](docs/SETUP.md): agents, tunnels, pairing, GitHub and Linear, complications and Siri, troubleshooting
 - [Building the app](docs/BUILDING.md): your own copy, TestFlight, push
 - [Security](docs/SECURITY.md): how pairing, mTLS and push are protected
+- [Privacy](docs/PRIVACY.md): what the app and the push relay see
 - [Development](DEVELOPMENT.md): repo layout, tests, the bridge API, releasing
 
 MIT licensed: see [LICENSE](LICENSE).
