@@ -15,7 +15,7 @@ Your coding agents, over your watch. Start Claude Code, Codex, Deep Agents or an
 - **See what needs you.** The agent ring shows every running agent and turns amber when one is waiting on you, in the app and on your watch face.
 - **Answer from your wrist.** Allow or deny a command (or always allow it), tap an answer to an agent's question, dictate a reply, or mark a thread done, right from the notification. Agents are told their replies are read on a watch, so they keep them short.
 - **Start work anywhere.** Dictate a prompt or say "Ask Overwatch" to Siri. Start from a GitHub PR (resolve comments, review, babysit CI) or a Linear issue. Each thread can get its own git worktree, so agents don't collide.
-- **Private by design.** Your watch talks straight to your Mac over mutual TLS (mTLS) via Tailscale or similar service, with a certificate it gets when you pair. Code, prompts and transcripts never touch anyone else's server.
+- **Private by design.** Your watch talks to your Mac over mutual TLS (mTLS), with a certificate it gets when you pair. The tunnel in between (Tailscale Funnel or similar) only forwards the encrypted traffic, so code, prompts and transcripts stay between your watch and your Mac. Notifications carry a short summary; see [the privacy policy](docs/PRIVACY.md) for what the push relay sees.
 
 ```
  Apple Watch ══mTLS══▶ tunnel (raw TCP) ══▶ bridge on your Mac ──ACP over stdio──▶ agents
@@ -72,9 +72,23 @@ overwatch doctor
 
 It checks that the bridge is running, that your public address reaches *this* bridge, and how to fix anything that's off.
 
-## Run the app
+## Get the app
 
-The app isn't on the App Store yet, so you build it yourself. You need Xcode 16 or later.
+Buy it on the [App Store](https://apps.apple.com/app/id6839026976) (in review), or build it yourself from this repo. It's the same app with the same features either way, and the bridge above is free and set up the same way for both.
+
+| | App Store | Build it yourself |
+| --- | --- | --- |
+| **Cost** | A one-time purchase, which supports the project | Free in the simulator. On your own watch you need an [Apple Developer Program](https://developer.apple.com/programs/) membership ($99 a year) |
+| **Install** | From the App Store on your iPhone; the watch app comes with it | Xcode 16 or later, your own team and bundle IDs, then TestFlight |
+| **Updates** | Automatic | Pull, rebuild and upload again. TestFlight builds expire after 90 days, so you rebuild at least that often |
+| **Notifications** | Work out of the box, through the project's push relay | Need your own APNs key, sent straight from the bridge or through your own relay. Without one, the watch checks in about every 15 minutes |
+| **Setup help** | The iPhone app walks you through setting up your Mac | The same, plus the steps below |
+
+If you bought the app, skip the rest of this section: open the iPhone app and follow **Set up your Mac**.
+
+### Build it yourself
+
+You need Xcode 16 or later.
 
 ```bash
 git clone https://github.com/jacoblee93/agent-overwatch.git
