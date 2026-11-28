@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { generateKeyPairSync, randomBytes, X509Certificate } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import https from "node:https";
+import tls from "node:tls";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -307,6 +308,34 @@ describe("pairing", () => {
     expect((await secureFetch("/api/overview", { cert: cert2, key: key2, token: r2.token })).status).toBe(200);
     // The admin token is still accepted with a valid device certificate.
     expect((await secureFetch("/api/overview", { cert: cert2, key: key2, token: config.token })).status).toBe(200);
+  });
+
+  test("watch certificates last as long as the CA (nothing renews them; revocation is per request)", () => {
+    const ca = new X509Certificate(pki.caDer);
+    const cert = new X509Certificate(Buffer.from(clientPem.replace(/-----[^-]+-----|\s/g, ""), "base64"));
+    expect(Math.abs(cert.validToDate.getTime() - ca.validToDate.getTime()) < 2 * 864e5).toBe(true);
+  });
+
+  test("a running bridge renews its server certificate in place, and paired watches keep working", async () => {
+    const served = (port: number) =>
+      new Promise<string>((resolve, reject) => {
+        const s = tls.connect({ host: "127.0.0.1", port, rejectUnauthorized: false, cert: clientPem, key: clientKeyPem }, () => {
+          resolve(fingerprint(s.getPeerCertificate().raw));
+          s.end();
+        });
+        s.on("error", reject);
+      });
+    const before = pki.serverFingerprint;
+    expect(servers.refreshCertificate()).toBe(false); // not due yet
+    expect(await served(servers.ports.secure)).toBe(before);
+    // 30 days before it expires (or later), it's re-issued and both listeners serve the new one.
+    expect(servers.refreshCertificate(Date.now() + 701 * 864e5)).toBe(true);
+    expect(pki.serverFingerprint === before).toBe(false);
+    expect(await served(servers.ports.secure)).toBe(pki.serverFingerprint);
+    expect(await served(servers.ports.pairing)).toBe(pki.serverFingerprint);
+    expect(new X509Certificate(pki.serverPem).verify(new X509Certificate(pki.caDer).publicKey)).toBe(true);
+    expect((await secureFetch("/api/overview", { cert: clientPem, key: clientKeyPem, token })).status).toBe(200);
+    expect(servers.refreshCertificate()).toBe(false); // the new one isn't due
   });
 
   test("mTLS listener: a revoked device gets device_revoked and never reaches the API", async () => {

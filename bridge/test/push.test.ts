@@ -220,7 +220,8 @@ describe("push through the relay", () => {
     expect([push.enabled, push.via]).toEqual([true, "relay"]);
     push.notify({ kind: "reply", threadId: "t1", threadTitle: "T", agentName: "A", message: "Done." } as NeedsInputEvent);
     for (let i = 0; i < 50 && registry.list().length === 3; i++) await sleep(20);
-    expect(seen.map((s) => [s.path, s.bridgeId, s.body.handle])).toEqual([
+    // The pushes go out in parallel, so they can arrive in either order.
+    expect(seen.map((s) => [s.path, s.bridgeId, s.body.handle]).sort((x, y) => x[2]!.localeCompare(y[2]!))).toEqual([
       ["/v1/push", identity.bridgeId, "A".repeat(22)],
       ["/v1/push", identity.bridgeId, "D".repeat(22)],
     ]);

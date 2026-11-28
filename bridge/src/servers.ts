@@ -11,6 +11,8 @@ import { createHandler, type ServerDeps } from "./server.ts";
 
 export interface Servers {
   ports: { local: number; secure: number; pairing: number };
+  /** Renew the server certificate if it's due, and load it into the TLS listeners. Runs twice a day. */
+  refreshCertificate(now?: number): boolean;
   close(): Promise<void>;
 }
 
@@ -55,43 +57,43 @@ export async function startServers(o: {
   );
   const isPaired = (fp: string | undefined) => !!fp && devices.list().some((d) => d.certFingerprint === fp);
 
-  const secure = https.createServer(
-    {
-      cert: pki.serverPem,
-      key: pki.serverKeyPem,
-      ca: pki.caPem,
-      requestCert: true,
-      rejectUnauthorized: true, // no client cert from our CA → handshake fails
-      minVersion: "TLSv1.2",
-    },
-    (req, res) => {
-      // OVERWATCH_LOG_REQUESTS=1: one line per request (device, path, status, time) to debug a watch's connection.
-      if (process.env.OVERWATCH_LOG_REQUESTS === "1") {
-        const started = Date.now();
-        const fp = clientCertFingerprint(req.socket);
-        const who = devices.list().find((d) => d.certFingerprint === fp);
-        res.on("finish", () =>
+  const secureTls = () => ({
+    cert: pki.serverPem,
+    key: pki.serverKeyPem,
+    ca: pki.caPem,
+    requestCert: true,
+    rejectUnauthorized: true, // no client cert from our CA → handshake fails
+    minVersion: "TLSv1.2" as const,
+  });
+  const pairingTls = () => ({ cert: pki.serverPem, key: pki.serverKeyPem, minVersion: "TLSv1.2" as const });
+
+  const secure = https.createServer(secureTls(), (req, res) => {
+    // OVERWATCH_LOG_REQUESTS=1: one line per request (device, path, status, time) to debug a watch's connection.
+    if (process.env.OVERWATCH_LOG_REQUESTS === "1") {
+      const started = Date.now();
+      const fp = clientCertFingerprint(req.socket);
+      const who = devices.list().find((d) => d.certFingerprint === fp);
+      res.on("finish", () =>
+        log(
+          `mTLS ${who ? `${who.name} (${who.id.slice(0, 8)})` : "unknown device"} ${req.method} ${req.url?.split("?")[0]} → ${res.statusCode} in ${Date.now() - started}ms`,
+        ),
+      );
+      res.on("close", () => {
+        if (!res.writableFinished)
           log(
-            `mTLS ${who ? `${who.name} (${who.id.slice(0, 8)})` : "unknown device"} ${req.method} ${req.url?.split("?")[0]} → ${res.statusCode} in ${Date.now() - started}ms`,
-          ),
-        );
-        res.on("close", () => {
-          if (!res.writableFinished)
-            log(
-              `mTLS ${who?.id.slice(0, 8) ?? "?"} ${req.method} ${req.url?.split("?")[0]} → connection closed before responding (${Date.now() - started}ms)`,
-            );
-        });
-      }
-      // Certificates of revoked devices get a fixed answer (so the watch can tell
-      // the user to re-pair) and never reach the API handlers.
-      if (!isPaired(clientCertFingerprint(req.socket))) {
-        res.writeHead(403, { "content-type": "application/json", connection: "close" });
-        res.end(JSON.stringify({ error: "This device was revoked or the bridge was reset. Pair it again.", code: "device_revoked" }));
-        return;
-      }
-      secureApi(req, res);
-    },
-  );
+            `mTLS ${who?.id.slice(0, 8) ?? "?"} ${req.method} ${req.url?.split("?")[0]} → connection closed before responding (${Date.now() - started}ms)`,
+          );
+      });
+    }
+    // Certificates of revoked devices get a fixed answer (so the watch can tell
+    // the user to re-pair) and never reach the API handlers.
+    if (!isPaired(clientCertFingerprint(req.socket))) {
+      res.writeHead(403, { "content-type": "application/json", connection: "close" });
+      res.end(JSON.stringify({ error: "This device was revoked or the bridge was reset. Pair it again.", code: "device_revoked" }));
+      return;
+    }
+    secureApi(req, res);
+  });
   // Revocation takes effect immediately: the certificate is checked against the
   // paired devices on every request, including on already-open connections.
   secure.on("secureConnection", (socket: TLSSocket) => {
@@ -106,10 +108,7 @@ export async function startServers(o: {
     log(`mTLS handshake rejected from ${socket.remoteAddress ?? "?"}: ${err.code ?? ""} ${err.message}`.trim());
   });
 
-  const pairing = https.createServer(
-    { cert: pki.serverPem, key: pki.serverKeyPem, minVersion: "TLSv1.2" },
-    nodeListener(createPairingHandler({ config, pki, devices, log }), log),
-  );
+  const pairing = https.createServer(pairingTls(), nodeListener(createPairingHandler({ config, pki, devices, log }), log));
 
   const ports = {
     local: await listen(local, config.listen.port, config.listen.hostname),
@@ -117,9 +116,28 @@ export async function startServers(o: {
     pairing: await listen(pairing, config.secure.pairPort, config.secure.hostname),
   };
 
+  // A bridge that runs for months must not end up serving an expired certificate.
+  const refreshCertificate = (now = Date.now()) => {
+    if (!pki.renewServerIfNeeded(now)) return false;
+    secure.setSecureContext(secureTls());
+    pairing.setSecureContext(pairingTls());
+    log(`renewed the server certificate (now ${pki.serverFingerprint.slice(0, 16)}…)`);
+    return true;
+  };
+  const renewTimer = setInterval(() => {
+    try {
+      refreshCertificate();
+    } catch (e) {
+      log(`couldn't renew the server certificate: ${(e as Error).message}`);
+    }
+  }, 12 * 3_600_000);
+  renewTimer.unref();
+
   return {
     ports,
+    refreshCertificate,
     async close() {
+      clearInterval(renewTimer);
       for (const s of [local, secure, pairing]) {
         s.closeAllConnections();
         await new Promise((r) => s.close(() => r(undefined)));
