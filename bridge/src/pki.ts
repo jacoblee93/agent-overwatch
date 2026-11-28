@@ -66,13 +66,15 @@ export function loadOrCreatePki(home: string, bridgeName: string, extraHostnames
 
   // ---- Server certificate (re-issued when names change or it nears expiry) ----
   const altNames = [...new Set(["localhost", "127.0.0.1", hostname(), ...extraHostnames].filter(Boolean))];
-  const wantSan = altNames.map((n) => (/^\d+\.\d+\.\d+\.\d+$/.test(n) ? `IP Address:${n}` : `DNS:${n}`)).join(", ");
+  // The names it was issued for, kept next to it: reuse it only for the same list.
+  const names = JSON.stringify(altNames);
   let serverDer: Buffer | null = null;
   let serverKeyPem = "";
   if (existsSync(p("server.key")) && existsSync(p("server.crt"))) {
     const cert = new X509Certificate(readFileSync(p("server.crt")));
     const fresh = cert.validToDate.getTime() - Date.now() > RENEW_BEFORE_DAYS * 864e5;
-    if (fresh && cert.subjectAltName === wantSan && cert.verify(caPub)) {
+    const sameNames = existsSync(p("server.names.json")) && readFileSync(p("server.names.json"), "utf8") === names;
+    if (fresh && sameNames && cert.verify(caPub)) {
       serverDer = cert.raw;
       serverKeyPem = readFileSync(p("server.key"), "utf8");
     }
@@ -92,6 +94,7 @@ export function loadOrCreatePki(home: string, bridgeName: string, extraHostnames
     serverKeyPem = kp.privateKey.export({ format: "pem", type: "pkcs8" }) as string;
     writeSecret(p("server.key"), serverKeyPem);
     writeFileSync(p("server.crt"), toPem(serverDer));
+    writeFileSync(p("server.names.json"), names);
   }
 
   return {
