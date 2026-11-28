@@ -183,8 +183,15 @@ struct CompanionView: View {
 
     @ViewBuilder private var steps: some View {
         VStack(alignment: .leading, spacing: 10) {
-            step(1, "Set up the bridge on your Mac ([setup guide](https://github.com/jacoblee93/agent-overwatch#set-up-the-bridge)), then run `overwatch pair`.")
-            step(2, "Point this iPhone's **Camera** at the QR code it shows, and tap **Open in AgentOverwatch**.")
+            step(1, "Set up the bridge on your Mac. It needs Node.js and a free Tailscale account.")
+            NavigationLink {
+                SetupGuideView()
+            } label: {
+                Label("Set up your Mac", systemImage: "laptopcomputer")
+                    .font(.body.weight(.semibold))
+            }
+            .padding(.leading, 26)
+            step(2, "On your Mac, run `overwatch pair`. Point this iPhone's **Camera** at the QR code it shows, and tap **Open in AgentOverwatch**.")
             step(3, "Keep AgentOverwatch open on your watch. It pairs on its own.")
         }
     }
