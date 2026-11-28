@@ -27,3 +27,6 @@ bridge/dist/
 # Publisher-specific build settings and relay config (see README → Building your own copy)
 Config/Local.xcconfig
 relay/wrangler.toml
+
+# App Store submission notes (private)
+docs/APP_STORE.md
