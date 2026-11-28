@@ -77,7 +77,7 @@ struct RootView: View {
             VStack(alignment: .leading, spacing: 8) {
                 AgentRing(agents: []).frame(width: 44, height: 44)
                 Text("Connect your Mac").font(.headline)
-                Text("On your Mac, run `overwatch pair` and scan the QR code with your iPhone's camera. Keep this app open.")
+                Text("Set up the bridge on your Mac (github.com/jacoblee93/agent-overwatch). Then run `overwatch pair` and scan its QR code with your iPhone's camera. Keep this app open.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .listRowBackground(Color.clear)

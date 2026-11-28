@@ -139,7 +139,7 @@ struct PullRequestBadges: View {
             }
             if pr.unresolvedThreads > 0 {
                 Label("\(pr.unresolvedThreads)", systemImage: "text.bubble").foregroundStyle(.secondary)
-                    .accessibilityLabel("\(pr.unresolvedThreads) unresolved comments")
+                    .accessibilityLabel("\(pr.unresolvedThreads) unresolved comment\(pr.unresolvedThreads == 1 ? "" : "s")")
             }
             if let n = pr.threadIds?.count, n > 0 {
                 Image(systemName: "link").foregroundStyle(Theme.signal).accessibilityLabel("Linked to a thread")

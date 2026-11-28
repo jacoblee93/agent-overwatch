@@ -56,7 +56,7 @@ struct ThreadListView: View {
     }
 
     private func delete(_ hostID: UUID, _ threadID: String) async {
-        try? await model.client(for: hostID)?.close(threadId: threadID)
+        _ = try? await model.client(for: hostID)?.close(threadId: threadID)
         await model.refresh(hostID)
     }
 }
@@ -404,7 +404,7 @@ struct ThreadDetailView: View {
 
     private func close() async {
         guard let client = model.client(for: hostID) else { return }
-        try? await client.close(threadId: threadID)
+        _ = try? await client.close(threadId: threadID)
         await model.refresh(hostID)
         dismiss()
     }

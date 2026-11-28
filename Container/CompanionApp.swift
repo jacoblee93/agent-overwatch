@@ -163,7 +163,7 @@ struct CompanionView: View {
                 if !link.watchPaired || !link.watchAppInstalled {
                     Section {
                         Label(
-                            !link.watchPaired ? "No Apple Watch is paired with this iPhone." : "Your watch may not have AgentOverwatch, or has an older version. In the Watch app: My Watch → AgentOverwatch (install or update it), or update it from TestFlight.",
+                            !link.watchPaired ? "No Apple Watch is paired with this iPhone." : "Your watch may not have AgentOverwatch, or has an older version. In the Watch app on this iPhone: My Watch → AgentOverwatch (install or update it).",
                             systemImage: "applewatch.slash"
                         )
                         .font(.footnote)
@@ -183,7 +183,7 @@ struct CompanionView: View {
 
     @ViewBuilder private var steps: some View {
         VStack(alignment: .leading, spacing: 10) {
-            step(1, "On your Mac, run `overwatch pair`.")
+            step(1, "Set up the bridge on your Mac ([setup guide](https://github.com/jacoblee93/agent-overwatch#set-up-the-bridge)), then run `overwatch pair`.")
             step(2, "Point this iPhone's **Camera** at the QR code it shows, and tap **Open in AgentOverwatch**.")
             step(3, "Keep AgentOverwatch open on your watch. It pairs on its own.")
         }

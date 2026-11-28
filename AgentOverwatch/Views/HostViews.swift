@@ -21,7 +21,7 @@ struct HostsView: View {
                     if let problem = state?.problem {
                         HostProblemView(host: host, problem: problem, lastUpdated: state?.lastUpdated, showsHostsLink: false)
                     } else if let ov = state?.overview {
-                        Text("\(ov.agents.count) agents · \(ov.threads.count) threads")
+                        Text("\(ov.agents.count) agent\(ov.agents.count == 1 ? "" : "s") · \(ov.threads.count) thread\(ov.threads.count == 1 ? "" : "s")")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -91,7 +91,7 @@ struct AddHostView: View {
 
     @ViewBuilder private var addForm: some View {
         Section {
-            TextField(useToken ? "my-mac.tailnet.ts.net" : "my-mac.tailnet.ts.net", text: $address)
+            TextField("my-mac.tailnet.ts.net", text: $address)
                 .textContentType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -99,9 +99,13 @@ struct AddHostView: View {
         } header: {
             Text("Host address")
         } footer: {
+            #if targetEnvironment(simulator)
             Text(useToken
                 ? "The bridge's HTTPS address (e.g. from `tailscale serve`), or http://localhost:7878 in the simulator."
-                : "Just the name is enough; `overwatch pair` on the host shows it. In the simulator: localhost. Tip: your iPhone can type for the watch.")
+                : "Just the name is enough; `overwatch pair` on the host shows it. In the simulator: localhost.")
+            #else
+            Text("Just the name is enough; `overwatch pair` on the host shows it. Tip: your iPhone can type for the watch.")
+            #endif
         }
         Section {
             if useToken {
