@@ -30,7 +30,7 @@
     { "id": "home", "name": "Home", "path": "/Users/you" }
   ],
   "approvals": {
-    "autoAllow": { "kinds": ["read", "search", "think"], "commands": ["git status", "git diff*", "npm test"] }
+    "autoAllow": { "kinds": ["read", "search", "think"], "commands": ["git status", "git diff*", "pnpm test"] }
   },
   "housekeeping": { "doneRetentionDays": 7 },
   "push": {

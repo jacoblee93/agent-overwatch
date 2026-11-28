@@ -29,7 +29,7 @@ Not yet covered: proving that a registration comes from the genuine app (Apple's
 ## Deploy your own
 
 ```bash
-npm install
+pnpm install
 ```
 
 ```bash
@@ -39,25 +39,25 @@ cp wrangler.example.toml wrangler.toml
 In `wrangler.toml` (not committed), set `APNS_TOPIC` to your watch app's bundle ID: your `OVERWATCH_BUNDLE_ID` from `Config/Local.xcconfig` plus `.watchkitapp`. Then deploy:
 
 ```bash
-npx wrangler deploy
+pnpm wrangler deploy
 ```
 
 Then set the APNs key (from developer.apple.com → Keys, with Apple Push Notifications service), its key ID and your team ID as secrets.
 
 ```bash
-npx wrangler secret put APNS_KEY < AuthKey_XXXXXXXXXX.p8
+pnpm wrangler secret put APNS_KEY < AuthKey_XXXXXXXXXX.p8
 ```
 
 ```bash
-npx wrangler secret put APNS_KEY_ID
+pnpm wrangler secret put APNS_KEY_ID
 ```
 
 ```bash
-npx wrangler secret put APNS_TEAM_ID
+pnpm wrangler secret put APNS_TEAM_ID
 ```
 
 Point your app build at it with `OVERWATCH_RELAY_URL` in `Config/Local.xcconfig`, and your bridges with `"relay": { "url": "https://…" }` in their config (see [docs/BUILDING.md](../docs/BUILDING.md#push-notifications)).
 
 ## Develop
 
-`npm test` runs the signature and payload tests. `npm run dev` starts a local copy with Wrangler. Put a test key in `.dev.vars` (it's git-ignored). Note that local runs can't reach Apple, because APNs needs HTTP/2.
+`pnpm test` runs the signature and payload tests. `pnpm dev` starts a local copy with Wrangler. Put a test key in `.dev.vars` (it's git-ignored). Note that local runs can't reach Apple, because APNs needs HTTP/2.

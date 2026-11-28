@@ -4,7 +4,7 @@
  * relay's tests read the same files, so a change on one side that the other doesn't
  * understand fails a test instead of failing on someone's wrist.
  *
- * After a deliberate change, regenerate with `npm run contract:update` and commit the diff.
+ * After a deliberate change, regenerate with `pnpm contract:update` and commit the diff.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,7 +36,7 @@ function contract(name: string, actual: unknown) {
     expect(JSON.parse(text)).toEqual(committed);
   } catch (e) {
     throw new Error(
-      `contract/${name} no longer matches what the bridge produces. If that's intended, run \`npm run contract:update\` and update the app side too.\n${(e as Error).message}`,
+      `contract/${name} no longer matches what the bridge produces. If that's intended, run \`pnpm contract:update\` and update the app side too.\n${(e as Error).message}`,
     );
   }
 }

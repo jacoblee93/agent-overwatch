@@ -31,14 +31,15 @@ The Xcode project uses synchronized folders, so new Swift files are picked up au
 
 ```bash
 cd bridge
-npm test              # node:test; drives a mock ACP agent (src/mock-agent.ts)
-npm run typecheck
-npm run lint          # oxlint
-npm run format        # oxfmt (format:check only checks)
-npm run build         # the CLI in dist/ (also runs on npm install)
+pnpm install
+pnpm test             # node:test; drives a mock ACP agent (src/mock-agent.ts)
+pnpm typecheck
+pnpm lint             # oxlint
+pnpm format           # oxfmt (format:check only checks)
+pnpm build            # the CLI in dist/ (also runs on pnpm install)
 ```
 
-`relay/` has the same scripts. To use bridge changes, `npm run build` and `overwatch daemon restart` (or run `node src/cli.ts start` in a terminal).
+The repo uses [pnpm](https://pnpm.io) (the version is pinned in each `package.json`). `relay/` has the same scripts. To use bridge changes, `pnpm build` and `overwatch daemon restart` (or run `node src/cli.ts start` in a terminal).
 
 Trying the API by hand with the mock agent (`directoryId` is one of yours, from `overwatch dirs`):
 
@@ -89,11 +90,11 @@ The dev host is only added when the app has no hosts yet. If the app exits right
 - The watch app's `ContractTests` check the app reads it the same way and computes the same pairing MACs.
 - The relay's tests check every push payload survives its allowlist.
 
-After a deliberate change to the API, push payloads or pairing, run `npm run contract:update` in `bridge/`, commit the diff, and update the app until its tests pass.
+After a deliberate change to the API, push payloads or pairing, run `pnpm contract:update` in `bridge/`, commit the diff, and update the app until its tests pass.
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push and pull request: the bridge's and relay's typecheck, lint, format check and tests (plus an `npm pack` dry run), a build of the iPhone app with the watch app inside, and the watch app's tests in a simulator.
+`.github/workflows/ci.yml` runs on every push and pull request: the bridge's and relay's typecheck, lint, format check and tests (plus a `pnpm pack` dry run), a build of the iPhone app with the watch app inside, and the watch app's tests in a simulator.
 
 ## Bridge API
 
@@ -132,12 +133,12 @@ The bridge is published to npm as [`@jacoblee93/agent-overwatch`](https://www.np
 
 ```bash
 cd bridge
-npm version patch        # or minor / major: bumps package.json and tags the commit
-npm publish              # typecheck, tests and a clean build run first (prepublishOnly)
+pnpm version patch       # or minor / major: bumps package.json and tags the commit
+pnpm publish             # typecheck, tests and a clean build run first (prepublishOnly)
 git push --follow-tags
 ```
 
-`npm pack --dry-run` shows what's in the package.
+`pnpm pack --dry-run` shows what's in the package.
 
 ## The app
 

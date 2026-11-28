@@ -1,7 +1,7 @@
 # Agent Overwatch relay: Apple push for self-hosted bridges (see src/index.ts).
 # Copy to wrangler.toml (not committed) and set APNS_TOPIC to your watch app's bundle ID.
-# Deploy: npx wrangler deploy. Secrets (never in this file): APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID
-#   npx wrangler secret put APNS_KEY < AuthKey_XXXXXXXXXX.p8
+# Deploy: pnpm wrangler deploy. Secrets (never in this file): APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID
+#   pnpm wrangler secret put APNS_KEY < AuthKey_XXXXXXXXXX.p8
 name = "relay"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"

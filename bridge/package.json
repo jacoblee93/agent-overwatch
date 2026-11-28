@@ -47,10 +47,10 @@
     "init": "node src/cli.ts init",
     "token": "node src/cli.ts token",
     "build": "tsc -p tsconfig.build.json && chmod +x dist/cli.js",
-    "prepare": "npm run build",
+    "prepare": "pnpm run build",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 test/*.test.ts",
-    "prepublishOnly": "npm run typecheck && npm test && rm -rf dist && npm run build",
+    "prepublishOnly": "pnpm run typecheck && pnpm test && rm -rf dist && pnpm run build",
     "contract:update": "UPDATE_CONTRACT=1 node --test test/contract.test.ts",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
@@ -64,5 +64,6 @@
   },
   "engines": {
     "node": ">=22.18"
-  }
+  },
+  "packageManager": "pnpm@10.33.4"
 }

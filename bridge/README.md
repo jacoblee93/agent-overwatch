@@ -9,7 +9,7 @@ It runs on your Mac, next to your code. The watch talks only to it, over mutual 
 Needs Node.js 22.18 or later.
 
 ```bash
-npm install -g @jacoblee93/agent-overwatch
+pnpm add -g @jacoblee93/agent-overwatch   # or: npm install -g
 overwatch init            # pick directories and agents
 overwatch daemon start    # run it in the background (macOS)
 overwatch pair            # shows a QR code: scan it with your iPhone's camera
@@ -22,7 +22,7 @@ Then install the AgentOverwatch app on your iPhone and Apple Watch. Your watch h
 ## Update
 
 ```bash
-npm install -g @jacoblee93/agent-overwatch@latest && overwatch daemon restart
+pnpm add -g @jacoblee93/agent-overwatch@latest && overwatch daemon restart
 ```
 
 ## Docs
