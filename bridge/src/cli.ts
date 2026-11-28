@@ -12,7 +12,7 @@ import { runBridge } from "./bridge.ts";
 import { type Config, configPath, loadConfig, overwatchHome, publicPairingURL, updateConfigFile } from "./config.ts";
 import { daemon, daemonStatus } from "./daemon.ts";
 import { DeviceRegistry } from "./devices.ts";
-import { funnelURLs } from "./tailscale.ts";
+import { findTailscale, funnelStatus, funnelURLs, pickFunnelPorts, tailscaleRunning } from "./tailscale.ts";
 import { agents } from "./agents.ts";
 import { GitHubSource } from "./github.ts";
 import { KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, LinearSource, readLinearKey } from "./linear.ts";
@@ -389,7 +389,12 @@ async function pairCommand(given: string | undefined): Promise<number> {
     console.log("The bridge isn't running. Start it first: overwatch daemon start (or overwatch start)\n");
     return 1;
   }
-  const url = pairingURL(config);
+  let url = pairingURL(config);
+  // No public address yet: offer to set up Tailscale Funnel (not when the watch already gave us a code).
+  if (!url && !(given && given !== "--type")) {
+    if (!(await offerFunnel(config))) return 1;
+    url = pairingURL(config);
+  }
   const address = url ? pairingAddress(url) : undefined;
   console.log(`\n  Pair a watch with "${config.hostName}"\n`);
 
@@ -413,8 +418,7 @@ async function pairCommand(given: string | undefined): Promise<number> {
     code = Array.from({ length: PAIRING_CODE_DIGITS }, () => randomInt(10)).join("");
     // Kept short so the QR code stays small: the watch learns the host's name while pairing.
     const link = `agentoverwatch://pair?${new URLSearchParams({ h: address ?? "localhost", c: code })}`;
-    if (!address)
-      console.log("  No public address found (set up Tailscale Funnel, see `overwatch doctor`); this only works in the simulator.\n");
+    if (!address) console.log("  Pairing with localhost, which only works in the simulator.\n");
     console.log("  Scan this with your iPhone's camera, then tap to open it in Overwatch:\n");
     console.log(qrTerminal(link, { quiet: 3, ecc: "L" }).replace(/^/gm, "  "));
     console.log(`\n  The iPhone hands it to your watch, which pairs on its own (keep the watch app open).`);
@@ -468,6 +472,109 @@ function showQrImageOnEnter(link: string): { close(): void } {
       rmSync(path, { force: true });
     },
   };
+}
+
+/**
+ * The bridge has no public address, so a real watch can't reach it. Walks through Tailscale Funnel
+ * (free, forwards raw TCP so TLS stays end to end), running the commands if the user agrees.
+ * Returns whether to go on pairing: with the new address, or with localhost for the simulator.
+ */
+async function offerFunnel(config: Config): Promise<boolean> {
+  const REACHING_DOCS = "https://github.com/jacoblee93/agent-overwatch/blob/main/docs/SETUP.md#reaching-the-bridge";
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const ask = async (q: string, yesByDefault: boolean) => {
+    if (!process.stdin.isTTY) return false;
+    try {
+      const a = (await rl.question(q)).trim().toLowerCase();
+      return a ? a.startsWith("y") : yesByDefault;
+    } catch {
+      return false; // Ctrl-D
+    }
+  };
+  // Without a public address, pairing still works with the watch simulator on this Mac.
+  const localOnly = async () => {
+    const go = await ask("  Pair with localhost anyway? It only works in the watch simulator. [y/N] ", false);
+    console.log();
+    return go;
+  };
+  try {
+    console.log("\n  Your watch reaches this Mac over the internet, so the bridge needs a public address.");
+    console.log("  The easy way is Tailscale Funnel (free). It passes the encrypted connection along without reading it.\n");
+
+    const bin = findTailscale();
+    if (!bin) {
+      console.log("  1. Install Tailscale from https://tailscale.com/download and sign in (a free account is enough).");
+      console.log("  2. In Tailscale's settings, turn on Launch at login, so a reboot doesn't take your watch offline.");
+      console.log("  3. Run `overwatch pair` again. It sets up Funnel for you.\n");
+      console.log(`  Not using Tailscale? Anything that forwards raw TCP works: ${REACHING_DOCS}\n`);
+      return await localOnly();
+    }
+    if (!tailscaleRunning(bin)) {
+      console.log("  Tailscale is installed, but it isn't running or you aren't signed in.");
+      console.log("  Open Tailscale, sign in, then run `overwatch pair` again.\n");
+      return await localOnly();
+    }
+
+    const ports = pickFunnelPorts(funnelStatus(bin), config.secure.port, config.secure.pairPort);
+    const valid = (n: number) => Number.isInteger(n) && n > 0 && n < 65536;
+    if (!ports || !valid(config.secure.port) || !valid(config.secure.pairPort)) {
+      console.log("  Funnel only allows public ports 443, 8443 and 10000, and two of them need to be free for the bridge.");
+      console.log(`  Free two of them (\`tailscale funnel status\`), or see ${REACHING_DOCS}\n`);
+      return await localOnly();
+    }
+    const commands = [
+      ["funnel", "--bg", `--tcp=${ports.api}`, `tcp://localhost:${config.secure.port}`],
+      ["funnel", "--bg", `--tcp=${ports.pair}`, `tcp://localhost:${config.secure.pairPort}`],
+    ];
+    console.log("  These forward the bridge's two ports with Funnel:\n");
+    for (const args of commands) console.log(`    tailscale ${args.join(" ")}`);
+    console.log();
+    if (!(await ask("  Run them now? [Y/n] ", true))) {
+      console.log("\n  Run them yourself, then `overwatch pair` again.\n");
+      return await localOnly();
+    }
+    rl.pause();
+    for (const args of commands) {
+      console.log(`\n  $ tailscale ${args.join(" ")}`);
+      const code = await new Promise<number | null>((resolve) =>
+        spawn(bin, args, { stdio: "inherit" }).on("exit", resolve).on("error", () => resolve(1)),
+      );
+      if (code !== 0) {
+        console.log("\n  That didn't work. If Tailscale printed a link to turn on Funnel, open it, approve,");
+        console.log("  and run `overwatch pair` again.\n");
+        return false;
+      }
+    }
+    rl.resume();
+
+    const found = funnelURLs(config.secure.port, config.secure.pairPort, funnelStatus(bin));
+    if (!found.api || !found.pair) {
+      console.log("\n  Funnel didn't pick up the ports. Check `tailscale funnel status`, then run `overwatch pair` again.\n");
+      return false;
+    }
+    console.log(`\n  ✓ Your bridge is reachable at ${found.api}`);
+    console.log("    Keep Tailscale running: in its settings, turn on Launch at login.\n");
+
+    // The bridge reads its public address (and puts it in its certificate) when it starts.
+    if (await daemonServes(config)) {
+      console.log("  Restarting the bridge so it uses the new address…");
+      return (await daemon("restart", config)) === 0;
+    }
+    console.log("  Now restart the bridge so it uses the new address (Ctrl-C `overwatch start`, then start it");
+    console.log("  again), and run `overwatch pair` again.\n");
+    return false;
+  } finally {
+    rl.close();
+  }
+}
+
+/** Whether the launchd daemon is the bridge for this config (and not, say, `overwatch start` in a terminal). */
+async function daemonServes(config: Config): Promise<boolean> {
+  if (process.platform !== "darwin") return false;
+  const { loaded, pid } = await daemonStatus();
+  if (!loaded || !pid) return false;
+  const listening = await run("lsof", ["-nP", "-t", `-iTCP:${config.listen.port}`, "-sTCP:LISTEN"]);
+  return listening.ok && listening.out.split("\n").map(Number).includes(pid);
 }
 
 function printTypedSteps(address: string | undefined) {
