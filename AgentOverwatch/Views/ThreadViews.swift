@@ -112,6 +112,16 @@ struct ThreadDetailView: View {
     @State private var busy = false
     @State private var confirmClose = false
     @State private var showThoughts = false
+    /// Whether the end of the thread is on screen (then new messages scroll it into view).
+    @State private var atBottom = true
+    private static let bottomID = "thread-bottom"
+    private static let pendingID = "thread-pending"
+
+    /// Changes when there's something new at the end: a message or tool call, or a pending input.
+    private var followKey: String? {
+        guard let detail else { return nil }
+        return "\(detail.transcript.last?.id ?? "")|\(detail.pendingInput?.id ?? "")"
+    }
     @Environment(\.dismiss) private var dismiss
 
     private let quickReplies = ["Continue", "Yes, go ahead", "No"]
@@ -121,6 +131,14 @@ struct ThreadDetailView: View {
             List {
                 if let detail {
                     header(detail)
+                    Section {
+                        ForEach(visibleItems(detail)) { item in
+                            TranscriptRow(item: item).id(item.id)
+                                .listRowBackground(item.kind == .user ? AnyView(RoundedRectangle(cornerRadius: 14).fill(Theme.beacon.opacity(0.16))) : nil)
+                        }
+                    }
+                    // What it's waiting on goes after the latest message (where following the thread
+                    // lands), not above the transcript, where appearing would push it down.
                     if let pending = detail.pendingInput {
                         Section(pending.isQuestion ? "Question" : "Needs approval") {
                             VStack(alignment: .leading, spacing: 6) {
@@ -129,6 +147,7 @@ struct ThreadDetailView: View {
                                     Text(d).font(.system(.caption2, design: .monospaced)).lineLimit(6)
                                 }
                             }
+                            .id(Self.pendingID) // on the row: a List only scrolls to rows
                             // Its own row, so the buttons aren't merged with the text above.
                             Group {
                                 if pending.isQuestion {
@@ -148,12 +167,12 @@ struct ThreadDetailView: View {
                         }
                     }
                     linked(detail)
-                    Section {
-                        ForEach(visibleItems(detail)) { item in
-                            TranscriptRow(item: item).id(item.id)
-                                .listRowBackground(item.kind == .user ? AnyView(RoundedRectangle(cornerRadius: 14).fill(Theme.beacon.opacity(0.16))) : nil)
-                        }
-                    }
+                    // Visible while you're at the bottom: only then do new messages scroll the view.
+                    Color.clear.frame(height: 1)
+                        .listRowBackground(Color.clear)
+                        .id(Self.bottomID)
+                        .onAppear { atBottom = true }
+                        .onDisappear { atBottom = false }
                     actions(detail)
                 } else if let error {
                     Text(error).foregroundStyle(Theme.halt)
@@ -161,8 +180,15 @@ struct ThreadDetailView: View {
                     ProgressView()
                 }
             }
-            .onChange(of: detail?.transcript.last?.id) { _, last in
-                if let last { withAnimation { proxy.scrollTo(last, anchor: .bottom) } }
+            // Follow the thread (a new message, or something waiting on you) only while you're at the
+            // bottom; if you've scrolled up to read, stay put.
+            .onChange(of: followKey) { old, _ in
+                guard atBottom || old == nil else { return }
+                // Something waiting on you: show it from its title (with its buttons) rather than the very end.
+                withAnimation {
+                    if detail?.pendingInput != nil { proxy.scrollTo(Self.pendingID, anchor: .top) }
+                    else { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                }
             }
         }
         .navigationTitle("Thread")
@@ -283,7 +309,15 @@ struct ThreadDetailView: View {
     private func load() async {
         guard let client = model.client(for: hostID) else { error = "Host not configured"; return }
         do {
-            detail = try await client.thread(threadID)
+            // Keep what's on screen in place: fetch enough to include everything already shown,
+            // and start from the same first message, so new ones only ever add at the bottom
+            // (a fixed "latest 80" window would drop a row off the top for each new one).
+            let shown = detail?.transcript ?? []
+            var fresh = try await client.thread(threadID, limit: min(400, max(80, shown.count + 40)))
+            if let first = shown.first?.id, let start = fresh.transcript.firstIndex(where: { $0.id == first }) {
+                fresh.transcript = Array(fresh.transcript[start...])
+            }
+            detail = fresh
             error = nil
         } catch {
             if detail == nil { self.error = error.localizedDescription }

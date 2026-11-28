@@ -1,7 +1,7 @@
 {
   "name": "@jacoblee93/agent-overwatch",
   "version": "0.1.0",
-  "description": "Run and supervise coding agents (Claude Code, Codex, Gemini CLI…) from your Apple Watch. This is the bridge and the `overwatch` CLI that run on your Mac.",
+  "description": "Run and supervise coding agents (Claude Code, Codex, Gemini CLI\u2026) from your Apple Watch. This is the bridge and the `overwatch` CLI that run on your Mac.",
   "keywords": [
     "acp",
     "agent-client-protocol",
@@ -46,7 +46,7 @@
     "doctor": "node src/cli.ts doctor",
     "init": "node src/cli.ts init",
     "token": "node src/cli.ts token",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && chmod +x dist/cli.js",
     "prepare": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 test/*.test.ts",

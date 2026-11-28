@@ -207,7 +207,7 @@ struct ThreadDetail: Codable, Hashable {
     let canReply: Bool
     /// Model / effort / mode, if the agent exposes them.
     let settings: [ThreadSetting]
-    let transcript: [TranscriptItem]
+    var transcript: [TranscriptItem]
     /// PRs and issues this thread is about or produced.
     var links: [ThreadLink] = []
     /// Linked PRs with their latest CI / review status.
