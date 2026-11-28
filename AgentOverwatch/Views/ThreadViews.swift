@@ -1,0 +1,448 @@
+import SwiftUI
+import WatchKit
+
+struct ThreadListView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let rows = model.allThreads
+        let active = rows.filter { $0.thread.status != .done }
+        let done = rows.filter { $0.thread.status == .done }
+        List {
+            if rows.isEmpty {
+                Text("No threads yet. Start one from the home screen.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if !active.isEmpty {
+                Section("Active") {
+                    ForEach(active, id: \.thread.id) { row in
+                        link(row)
+                            .swipeActions(edge: .trailing) {
+                                if row.thread.status.canMarkDone {
+                                    Button {
+                                        Task { try? await model.markDone(hostID: row.host.id, threadID: row.thread.id) }
+                                    } label: {
+                                        Label("Done", systemImage: "checkmark")
+                                    }
+                                    .tint(Theme.ok)
+                                }
+                            }
+                    }
+                }
+            }
+            if !done.isEmpty {
+                Section("Done") {
+                    ForEach(done, id: \.thread.id) { row in
+                        link(row)
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) {
+                                    Task { await delete(row.host.id, row.thread.id) }
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Threads")
+        .refreshable { await model.refreshAll() }
+    }
+
+    private func link(_ row: (host: Host, thread: ThreadSummary)) -> some View {
+        NavigationLink(value: Route.thread(hostID: row.host.id, threadID: row.thread.id)) {
+            ThreadRow(thread: row.thread, hostName: model.hosts.count > 1 ? row.host.name : nil)
+        }
+    }
+
+    private func delete(_ hostID: UUID, _ threadID: String) async {
+        try? await model.client(for: hostID)?.close(threadId: threadID)
+        await model.refresh(hostID)
+    }
+}
+
+/// "now", "5m", "3h", "2d": short enough to share a line with the status.
+func shortAge(_ date: Date, now: Date = .now) -> String {
+    let s = max(0, now.timeIntervalSince(date))
+    switch s {
+    case ..<60: return "now"
+    case ..<3600: return "\(Int(s / 60))m"
+    case ..<86400: return "\(Int(s / 3600))h"
+    default: return "\(Int(s / 86400))d"
+    }
+}
+
+struct ThreadRow: View {
+    let thread: ThreadSummary
+    let hostName: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Image(systemName: thread.status.symbol).foregroundStyle(thread.status.color)
+                Text(thread.statusLabel).foregroundStyle(thread.status.color).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(shortAge(thread.updatedDate)).foregroundStyle(.secondary)
+            }
+            .font(.caption2)
+            Text(thread.title).font(.headline).lineLimit(2)
+            HStack(spacing: 4) {
+                AgentIcon(kind: thread.agentKind, name: thread.agentName)
+                Text([thread.directoryName, hostName].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                if thread.branch != nil {
+                    Image(systemName: "arrow.triangle.branch")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .accessibilityLabel("Own branch")
+                }
+            }
+        }
+    }
+}
+
+
+struct ThreadDetailView: View {
+    let hostID: UUID
+    let threadID: String
+
+    @Environment(AppModel.self) private var model
+    @State private var detail: ThreadDetail?
+    @State private var error: String?
+    @State private var draft = ""
+    @State private var busy = false
+    @State private var confirmClose = false
+    @State private var showThoughts = false
+    @Environment(\.dismiss) private var dismiss
+
+    private let quickReplies = ["Continue", "Yes, go ahead", "No"]
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List {
+                if let detail {
+                    header(detail)
+                    if let pending = detail.pendingInput {
+                        Section(pending.isQuestion ? "Question" : "Needs approval") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(pending.title).font(.headline)
+                                if let d = pending.detail, !pending.isQuestion {
+                                    Text(d).font(.system(.caption2, design: .monospaced)).lineLimit(6)
+                                }
+                            }
+                            // Its own row, so the buttons aren't merged with the text above.
+                            Group {
+                                if pending.isQuestion {
+                                    QuestionForm(request: pending, busy: busy) { answers in
+                                        Task { await submit(pending, answers) }
+                                    }
+                                } else {
+                                    ApprovalButtons(request: pending, busy: busy, onChoose: { option in
+                                        Task { await answer(pending, option) }
+                                    }, onRemember: { option in
+                                        Task { await answer(pending, option, remember: true) }
+                                    })
+                                }
+                            }
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        }
+                    }
+                    linked(detail)
+                    Section {
+                        ForEach(visibleItems(detail)) { item in
+                            TranscriptRow(item: item).id(item.id)
+                                .listRowBackground(item.kind == .user ? AnyView(RoundedRectangle(cornerRadius: 14).fill(Theme.beacon.opacity(0.16))) : nil)
+                        }
+                    }
+                    actions(detail)
+                } else if let error {
+                    Text(error).foregroundStyle(Theme.halt)
+                } else {
+                    ProgressView()
+                }
+            }
+            .onChange(of: detail?.transcript.last?.id) { _, last in
+                if let last { withAnimation { proxy.scrollTo(last, anchor: .bottom) } }
+            }
+        }
+        .navigationTitle("Thread")
+        .task(id: model.overview(for: hostID)?.version) { await load() }
+        .confirmationDialog("Delete this thread?", isPresented: $confirmClose) {
+            Button("Delete thread", role: .destructive) { Task { await close() } }
+        } message: {
+            Text(detail?.branch != nil
+                ? "Stops the agent and removes the thread and its worktree. Uncommitted or unmerged work is kept, and so is the branch."
+                : "Stops the agent and removes the thread. To keep it, mark it done instead.")
+        }
+    }
+
+    @ViewBuilder private func header(_ d: ThreadDetail) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(d.pendingInput?.isQuestion == true ? "Has a question" : d.status.label, systemImage: d.pendingInput?.isQuestion == true ? "questionmark.bubble.fill" : d.status.symbol)
+                .font(.caption2).foregroundStyle(d.status.color)
+            Text(d.title).font(.headline)
+            Text(([d.directoryName] + d.settings.filter { $0.category != "mode" }.map { $0.optionName($0.currentValue) }).joined(separator: " · "))
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            if let branch = d.branch {
+                Label(branch, systemImage: "arrow.triangle.branch")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    /// PRs and Linear issues this thread is about or produced; PRs show live CI/review status.
+    @ViewBuilder private func linked(_ d: ThreadDetail) -> some View {
+        let prIDs = Set(d.pullRequests.map(\.id))
+        let others = d.links.filter { !($0.kind == "github_pr" && prIDs.contains($0.id)) }
+        if !d.pullRequests.isEmpty || !others.isEmpty {
+            Section("Linked") {
+                ForEach(d.pullRequests) { pr in
+                    NavigationLink(value: Route.pullRequest(hostID: hostID, pr)) { PullRequestRow(pr: pr) }
+                }
+                ForEach(others) { link in
+                    Label(link.id, systemImage: link.kind == "github_pr" ? "arrow.triangle.pull" : "checklist")
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func actions(_ d: ThreadDetail) -> some View {
+        if d.canReply {
+            Section {
+                if d.status == .disconnected {
+                    // The agent stopped mid-turn (bridge restart, crash): its session resumes on the next message.
+                    Button {
+                        Task { await send("Continue where you left off.") }
+                    } label: {
+                        Label("Resume", systemImage: "play.fill")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Theme.onBeacon)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .listRowBackground(Capsule().fill(Theme.beacon))
+                    .disabled(busy)
+                }
+                TextField(d.status == .done ? "Reply to pick it back up…" : "Reply…", text: $draft)
+                    .onSubmit { Task { await send(draft) } }
+                    .disabled(busy)
+                ForEach(quickReplies, id: \.self) { reply in
+                    Button(reply) { Task { await send(reply) } }
+                        .font(.footnote)
+                        .disabled(busy)
+                }
+            }
+        }
+        if d.status.canMarkDone || d.status.isBusy {
+            Section {
+                if d.status.canMarkDone {
+                    Button {
+                        Task { await markDone() }
+                    } label: {
+                        Label("Mark done", systemImage: "checkmark.circle")
+                            .foregroundStyle(Theme.ok)
+                    }
+                    .disabled(busy)
+                }
+                if d.status.isBusy {
+                    Button(role: .destructive) {
+                        Task { await cancel() }
+                    } label: {
+                        Label("Stop", systemImage: "stop.circle")
+                    }
+                    .disabled(busy)
+                }
+            }
+        }
+        Section {
+            ForEach(d.settings) { setting in
+                Picker(setting.label, selection: Binding(
+                    get: { setting.currentValue },
+                    set: { value in Task { await change(setting, to: value) } }
+                )) {
+                    ForEach(setting.options) { Text($0.name).tag($0.value) }
+                }
+                .disabled(busy || !d.canChangeSettings)
+            }
+            Toggle("Show thinking", isOn: $showThoughts).font(.footnote)
+        } header: {
+            if !d.settings.isEmpty { Text("Settings") }
+        }
+        Section {
+            Button(role: .destructive) { confirmClose = true } label: {
+                Label("Delete thread", systemImage: "trash")
+            }
+        }
+    }
+
+    private func visibleItems(_ d: ThreadDetail) -> [TranscriptItem] {
+        d.transcript.filter { showThoughts || $0.kind != .thought }
+    }
+
+    private func load() async {
+        guard let client = model.client(for: hostID) else { error = "Host not configured"; return }
+        do {
+            detail = try await client.thread(threadID)
+            error = nil
+        } catch {
+            if detail == nil { self.error = error.localizedDescription }
+        }
+    }
+
+    private func send(_ text: String) async {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await model.reply(hostID: hostID, threadID: threadID, text: body)
+            draft = ""
+            WKInterfaceDevice.current().play(.click)
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
+    private func answer(_ request: PendingInput, _ option: ApprovalOption?, remember: Bool = false) async {
+        await respond { try await model.approve(hostID: hostID, inputID: request.id, optionID: option?.optionId, remember: remember) }
+    }
+
+    /// Answers to the agent's questions, or nil to skip them.
+    private func submit(_ request: PendingInput, _ answers: [String: Any]?) async {
+        await respond {
+            if let answers {
+                try await model.answerQuestions(hostID: hostID, inputID: request.id, answers: answers)
+            } else {
+                try await model.approve(hostID: hostID, inputID: request.id, optionID: nil)
+            }
+        }
+    }
+
+    private func respond(_ work: () async throws -> Void) async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await work()
+            WKInterfaceDevice.current().play(.success)
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func change(_ setting: ThreadSetting, to value: String) async {
+        guard value != setting.currentValue, let client = model.client(for: hostID) else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            detail = try await client.setSetting(threadId: threadID, id: setting.id, value: value)
+            WKInterfaceDevice.current().play(.click)
+        } catch {
+            self.error = error.localizedDescription
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
+    private func markDone() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await model.markDone(hostID: hostID, threadID: threadID)
+            WKInterfaceDevice.current().play(.success)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
+    private func cancel() async {
+        guard let client = model.client(for: hostID) else { return }
+        busy = true
+        defer { busy = false }
+        detail = try? await client.cancel(threadId: threadID)
+        await model.refresh(hostID)
+    }
+
+    private func close() async {
+        guard let client = model.client(for: hostID) else { return }
+        try? await client.close(threadId: threadID)
+        await model.refresh(hostID)
+        dismiss()
+    }
+}
+
+struct TranscriptRow: View {
+    let item: TranscriptItem
+
+    /// Agents stream text with stray blank lines (e.g. a reply that starts with
+    /// "\n\n" after a tool call); trim the ends and cap runs of blank lines at one.
+    private var text: String {
+        item.text
+            .replacingOccurrences(of: "\n([ \t]*\n)+", with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        switch item.kind {
+        case .user:
+            Text(text)
+                .font(.footnote)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(.tint)
+        case .agent:
+            Text(markdown(text)).font(.footnote)
+        case .thought:
+            Text(text).font(.caption2).italic().foregroundStyle(.secondary).lineLimit(8)
+        case .tool:
+            VStack(alignment: .leading, spacing: 2) {
+                Label(item.title ?? "Tool", systemImage: toolIcon)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(toolColor)
+                    .lineLimit(2)
+                if !text.isEmpty {
+                    Text(text).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).lineLimit(4)
+                }
+            }
+        case .plan:
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Plan").font(.caption2.weight(.semibold))
+                Text(text).font(.caption2)
+            }
+        case .summary:
+            Label(text, systemImage: "checklist")
+                .font(.caption2)
+                .foregroundStyle(Theme.signal)
+        case .system, .unknown:
+            Text(text).font(.caption2).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var toolIcon: String {
+        switch item.status {
+        case "completed": "checkmark.circle"
+        case "failed": "xmark.circle"
+        case "cancelled": "slash.circle"
+        default: "gearshape"
+        }
+    }
+
+    private var toolColor: Color {
+        switch item.status {
+        case "completed": Theme.ok
+        case "failed": Theme.halt
+        default: .secondary
+        }
+    }
+
+    private func markdown(_ s: String) -> AttributedString {
+        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(s)
+    }
+}

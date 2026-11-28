@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bridge:
+    name: Bridge (typecheck, lint, format, tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bridge
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bridge/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      # Includes the contract tests: contract/*.json must match what the bridge produces.
+      - run: npm test
+      - run: npm pack --dry-run
+
+  relay:
+    name: Relay (typecheck, lint, format, tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: relay/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+  apps:
+    name: Apps (build, Swift tests)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the iPhone app (with the watch app and complication inside)
+        run: |
+          xcodebuild build -project AgentOverwatch.xcodeproj -scheme AgentOverwatchContainer \
+            -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO | tail -n 20
+      - name: Swift tests (watch simulator)
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'watchOS' in k for x in v))")
+          echo "Testing on $UDID"
+          xcodebuild test -project AgentOverwatch.xcodeproj -scheme AgentOverwatch \
+            -destination "platform=watchOS Simulator,id=$UDID" CODE_SIGNING_ALLOWED=NO | tail -n 40

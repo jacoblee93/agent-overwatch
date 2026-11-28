@@ -1,0 +1,53 @@
+# Agent Overwatch relay: Apple push for self-hosted bridges (see src/index.ts).
+# Copy to wrangler.toml (not committed) and set APNS_TOPIC to your watch app's bundle ID.
+# Deploy: npx wrangler deploy. Secrets (never in this file): APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID
+#   npx wrangler secret put APNS_KEY < AuthKey_XXXXXXXXXX.p8
+name = "relay"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# Your watch app's bundle ID: <OVERWATCH_BUNDLE_ID in Config/Local.xcconfig>.watchkitapp
+APNS_TOPIC = "com.example.agentoverwatch.watchkitapp"
+
+[[durable_objects.bindings]]
+name = "BRIDGES"
+class_name = "BridgeObject"
+
+[[durable_objects.bindings]]
+name = "TOKENS"
+class_name = "TokenObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BridgeObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["TokenObject"]
+
+# Every request, first: 120 a minute per IP, 3000 a minute overall (counted per Cloudflare location).
+[[ratelimits]]
+name = "IP_LIMIT"
+namespace_id = "1003"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "GLOBAL_LIMIT"
+namespace_id = "1004"
+simple = { limit = 3000, period = 60 }
+
+# Per bridge: 30 signed requests (pushes, claims, removals) a minute. Per IP: 10 push registrations a minute.
+[[ratelimits]]
+name = "PUSH_LIMIT"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "REGISTER_LIMIT"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+[observability]
+enabled = true

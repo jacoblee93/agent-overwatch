@@ -1,0 +1,5 @@
+// Copy to Config/Local.xcconfig (not committed) and fill in. See README → "Building your own copy".
+OVERWATCH_TEAM_ID = ABCDE12345
+OVERWATCH_BUNDLE_ID = com.yourname.agentoverwatch
+// "//" starts a comment in xcconfig files, hence the $() in the URL.
+OVERWATCH_RELAY_URL = https:/$()/relay.your-subdomain.workers.dev

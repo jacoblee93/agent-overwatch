@@ -1,0 +1,209 @@
+[
+  {
+    "name": "one pick",
+    "questions": [
+      {
+        "id": "question_0",
+        "header": "Cache",
+        "text": "Which cache?",
+        "options": [
+          {
+            "value": "Redis",
+            "label": "Redis"
+          },
+          {
+            "value": "SQLite",
+            "label": "SQLite"
+          }
+        ],
+        "multiSelect": false,
+        "textField": "question_0_custom",
+        "kind": "string"
+      }
+    ],
+    "picks": {
+      "question_0": [
+        "SQLite"
+      ]
+    },
+    "typed": {},
+    "answers": {
+      "question_0": "SQLite"
+    },
+    "content": {
+      "question_0": "SQLite"
+    }
+  },
+  {
+    "name": "pick and a note",
+    "questions": [
+      {
+        "id": "question_0",
+        "header": "Cache",
+        "text": "Which cache?",
+        "options": [
+          {
+            "value": "Redis",
+            "label": "Redis"
+          },
+          {
+            "value": "SQLite",
+            "label": "SQLite"
+          }
+        ],
+        "multiSelect": false,
+        "textField": "question_0_custom",
+        "kind": "string"
+      }
+    ],
+    "picks": {
+      "question_0": [
+        "Redis"
+      ]
+    },
+    "typed": {
+      "question_0_custom": "  on the same box "
+    },
+    "answers": {
+      "question_0": "Redis",
+      "question_0_custom": "on the same box"
+    },
+    "content": {
+      "question_0": "Redis",
+      "question_0_custom": "on the same box"
+    }
+  },
+  {
+    "name": "typed only",
+    "questions": [
+      {
+        "id": "question_0",
+        "header": "Cache",
+        "text": "Which cache?",
+        "options": [
+          {
+            "value": "Redis",
+            "label": "Redis"
+          },
+          {
+            "value": "SQLite",
+            "label": "SQLite"
+          }
+        ],
+        "multiSelect": false,
+        "textField": "question_0_custom",
+        "kind": "string"
+      }
+    ],
+    "picks": {},
+    "typed": {
+      "question_0_custom": "Memcached"
+    },
+    "answers": {
+      "question_0_custom": "Memcached"
+    },
+    "content": {
+      "question_0_custom": "Memcached"
+    }
+  },
+  {
+    "name": "pick any, in option order",
+    "questions": [
+      {
+        "id": "question_0",
+        "header": "Cache",
+        "text": "Which cache?",
+        "options": [
+          {
+            "value": "Redis",
+            "label": "Redis"
+          },
+          {
+            "value": "SQLite",
+            "label": "SQLite"
+          }
+        ],
+        "multiSelect": false,
+        "textField": "question_0_custom",
+        "kind": "string"
+      },
+      {
+        "id": "question_1",
+        "text": "Which checks?",
+        "options": [
+          {
+            "value": "lint",
+            "label": "Lint"
+          },
+          {
+            "value": "test",
+            "label": "Test"
+          },
+          {
+            "value": "build",
+            "label": "Build"
+          }
+        ],
+        "multiSelect": true,
+        "kind": "array"
+      }
+    ],
+    "picks": {
+      "question_0": [
+        "Redis"
+      ],
+      "question_1": [
+        "build",
+        "lint"
+      ]
+    },
+    "typed": {},
+    "answers": {
+      "question_0": "Redis",
+      "question_1": [
+        "lint",
+        "build"
+      ]
+    },
+    "content": {
+      "question_0": "Redis",
+      "question_1": [
+        "lint",
+        "build"
+      ]
+    }
+  },
+  {
+    "name": "yes/no",
+    "questions": [
+      {
+        "id": "confirm",
+        "text": "Push it?",
+        "options": [
+          {
+            "value": "true",
+            "label": "Yes"
+          },
+          {
+            "value": "false",
+            "label": "No"
+          }
+        ],
+        "multiSelect": false,
+        "kind": "boolean"
+      }
+    ],
+    "picks": {
+      "confirm": [
+        "false"
+      ]
+    },
+    "typed": {},
+    "answers": {
+      "confirm": "false"
+    },
+    "content": {
+      "confirm": false
+    }
+  }
+]

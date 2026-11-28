@@ -1,0 +1,14 @@
+// Who builds and publishes the apps. These defaults let anyone build and run in the simulator.
+// To sign for a device, TestFlight or the App Store, put your own values in Config/Local.xcconfig
+// (not committed; copy Config/Local.example.xcconfig). See README → "Building your own copy".
+
+// Your Apple Developer team ID (Xcode → Settings → Accounts).
+OVERWATCH_TEAM_ID =
+// Bundle ID prefix: the iPhone app is this, the watch app <prefix>.watchkitapp, the complication
+// <prefix>.watchkitapp.widget, and the App Group group.<prefix>.
+OVERWATCH_BUNDLE_ID = com.example.agentoverwatch
+// The push relay the watch registers with (relay/ in this repo, deployed with your APNs key).
+// Empty: no relay (push then needs your own APNs key on each bridge, or comes from background refresh).
+OVERWATCH_RELAY_URL =
+
+#include? "Local.xcconfig"

@@ -1,0 +1,16 @@
+{
+  "code": "123412341234",
+  "fingerprint": "abababababababababababababababababababababababababababababababab",
+  "publicKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
+  "nonce": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+  "deviceName": "Jacob’s Watch",
+  "replaces": "00000000-0000-4000-8000-000000000001",
+  "clientCert": "Y2xpZW50IGNlcnRpZmljYXRlIERFUg==",
+  "caCert": "Q0EgY2VydGlmaWNhdGUgREVS",
+  "token": "device-token",
+  "deviceId": "00000000-0000-4000-8000-000000000002",
+  "watchMessage": "ow-pair-v1|w|abababababababababababababababababababababababababababababababab|BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=|BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=|Jacob’s Watch|00000000-0000-4000-8000-000000000001",
+  "watchMac": "m4ebsLYmDTd6bCEVty2RKS7/ZVi5tRX4Aflx8uuPEcA=",
+  "bridgeMessage": "ow-pair-v1|s|abababababababababababababababababababababababababababababababab|BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=|08127d509a0cba15b75e45f53a160819237b71673021eaacb1faf330619316a7|4a8767fd78100b2ddefef40d70e64f4a5fe66c8e5ad637dc762be3bad2c88301|device-token|00000000-0000-4000-8000-000000000002",
+  "bridgeMac": "C3kos2msOD67cFsE0iyhEEoT5tUGyYIrPpx1EYVsD1E="
+}

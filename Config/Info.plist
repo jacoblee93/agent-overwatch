@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The display name is "AgentOverwatch"; these are how you'd say it to Siri ("Ask Overwatch"). -->
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Overwatch</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Agent Overwatch</string>
+		</dict>
+	</array>
+	<!-- Export compliance: only Apple's standard TLS and authentication crypto (no proprietary encryption). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!--
+		  Paired bridges present certificates from their own private CA, at whatever
+		  hostname the user exposes them on (Tailscale Funnel, ngrok, a VPS IP...).
+		  ATS would reject those before our pinning code runs, and its exceptions
+		  can't be scoped to domains we don't know in advance, so ATS's extra layer
+		  is off. The app enforces transport security itself:
+		    - paired (mTLS) hosts trust ONLY the bridge CA pinned at pairing
+		      (PinnedTLSDelegate) and present a client certificate;
+		    - token hosts use the system's default certificate validation;
+		    - plain http:// is refused for anything but localhost (AddHostView, Pairing).
+		  Don't add NSAllowsLocalNetworking (or other NSAllows* keys) here: when
+		  present, iOS/watchOS silently ignore NSAllowsArbitraryLoads.
+		-->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<!-- From Config/Base.xcconfig (and Local.xcconfig). -->
+	<key>OverwatchAppGroup</key>
+	<string>group.$(OVERWATCH_BUNDLE_ID)</string>
+	<key>OverwatchRelayURL</key>
+	<string>$(OVERWATCH_RELAY_URL)</string>
+</dict>
+</plist>

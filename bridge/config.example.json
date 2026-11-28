@@ -1,0 +1,44 @@
+{
+  "hostName": "My Mac",
+  "listen": { "hostname": "127.0.0.1", "port": 7878 },
+  "secure": {
+    "hostname": "127.0.0.1",
+    "port": 7879,
+    "pairPort": 7880,
+    "publicURL": "https://my-mac.tail1234.ts.net"
+  },
+  "token": "generated-on-first-run-do-not-copy-this",
+  "agents": [
+    {
+      "id": "mock",
+      "name": "Mock agent (no API key)",
+      "command": "/usr/local/bin/node",
+      "args": ["/Users/you/personal-projects/agent-overwatch/bridge/src/mock-agent.ts"]
+    },
+    { "id": "claude-code", "name": "Claude Code", "command": "npx", "args": ["-y", "@agentclientprotocol/claude-agent-acp"] },
+    { "id": "codex", "name": "Codex", "command": "npx", "args": ["-y", "@zed-industries/codex-acp"] },
+    { "id": "gemini", "name": "Gemini CLI", "command": "gemini", "args": ["--experimental-acp"] },
+    {
+      "id": "sandbox-claude",
+      "name": "Claude Code (sandbox)",
+      "command": "ssh",
+      "args": ["my-sandbox", "npx", "-y", "@agentclientprotocol/claude-agent-acp"]
+    }
+  ],
+  "directories": [
+    { "id": "overwatch", "name": "agent-overwatch", "path": "/Users/you/personal-projects/agent-overwatch" },
+    { "id": "home", "name": "Home", "path": "/Users/you" }
+  ],
+  "approvals": {
+    "autoAllow": { "kinds": ["read", "search", "think"], "commands": ["git status", "git diff*", "npm test"] }
+  },
+  "housekeeping": { "doneRetentionDays": 7 },
+  "push": {
+    "keyPath": "~/.agent-overwatch/AuthKey_ABC123DEFG.p8",
+    "keyId": "ABC123DEFG",
+    "teamId": "XYZ987TEAM"
+  },
+  "notify": {
+    "ntfyUrl": "https://ntfy.example.com/overwatch-8f3c1e0a9b7d"
+  }
+}

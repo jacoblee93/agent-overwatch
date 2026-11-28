@@ -1,0 +1,29 @@
+.DS_Store
+node_modules/
+bridge/node_modules/
+# Never commit a real bridge config (it holds your bearer token).
+config.json
+.env
+*.local.json
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcuserstate
+build/
+
+# Secrets
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+credentials.json
+token.json
+
+# Bridge build output
+bridge/dist/
+
+# Publisher-specific build settings and relay config (see README → Building your own copy)
+Config/Local.xcconfig
+relay/wrangler.toml

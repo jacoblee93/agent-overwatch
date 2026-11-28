@@ -1,0 +1,65 @@
+{
+  "name": "agent-overwatch",
+  "version": "0.1.0",
+  "description": "Run and supervise coding agents (Claude Code, Codex, Gemini CLI…) from your Apple Watch. This is the bridge and the `overwatch` CLI that run on your Mac.",
+  "keywords": [
+    "acp",
+    "agent-client-protocol",
+    "apple-watch",
+    "claude-code",
+    "cli",
+    "codex",
+    "coding-agent",
+    "watchos"
+  ],
+  "homepage": "https://github.com/jacoblee93/agent-overwatch#readme",
+  "bugs": {
+    "url": "https://github.com/jacoblee93/agent-overwatch/issues"
+  },
+  "license": "MIT",
+  "author": "jacoblee93",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jacoblee93/agent-overwatch.git",
+    "directory": "bridge"
+  },
+  "bin": {
+    "overwatch": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "config.example.json"
+  ],
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "type": "module",
+  "scripts": {
+    "start": "node src/cli.ts start",
+    "pair": "node src/cli.ts pair",
+    "devices": "node src/cli.ts devices",
+    "revoke": "node src/cli.ts revoke",
+    "doctor": "node src/cli.ts doctor",
+    "init": "node src/cli.ts init",
+    "token": "node src/cli.ts token",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "prepublishOnly": "npm run typecheck && npm test && rm -rf dist && npm run build",
+    "contract:update": "UPDATE_CONTRACT=1 node --test test/contract.test.ts",
+    "lint": "oxlint --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "typescript": "5.9.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

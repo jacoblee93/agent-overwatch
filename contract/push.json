@@ -1,0 +1,79 @@
+{
+  "approval": {
+    "collapseId": "input-i1",
+    "payload": {
+      "aps": {
+        "alert": {
+          "title": "Fix the flaky test",
+          "subtitle": "Needs approval",
+          "body": "Run `pnpm test`\npnpm test"
+        },
+        "sound": "default",
+        "category": "APPROVAL",
+        "interruption-level": "time-sensitive",
+        "content-available": 1,
+        "thread-id": "t1"
+      },
+      "hostID": "6f1c1a52-2f7e-4d4b-9a51-3f0e6c1b2a90",
+      "threadID": "t1",
+      "inputID": "i1",
+      "allowOptionID": "yes",
+      "rejectOptionID": "no"
+    }
+  },
+  "question": {
+    "collapseId": "input-i2",
+    "payload": {
+      "aps": {
+        "alert": {
+          "title": "Fix the flaky test",
+          "subtitle": "Has a question",
+          "body": "Which cache?\nRedis / SQLite"
+        },
+        "sound": "default",
+        "category": "QUESTION",
+        "interruption-level": "time-sensitive",
+        "content-available": 1,
+        "thread-id": "t1"
+      },
+      "hostID": "6f1c1a52-2f7e-4d4b-9a51-3f0e6c1b2a90",
+      "threadID": "t1",
+      "inputID": "i2"
+    }
+  },
+  "reply": {
+    "collapseId": "reply-t1",
+    "payload": {
+      "aps": {
+        "alert": {
+          "title": "Fix the flaky test",
+          "subtitle": "Your turn",
+          "body": "Done. Tests pass.\nEdited 1 file (+2 −1)"
+        },
+        "sound": "default",
+        "category": "REPLY",
+        "content-available": 1,
+        "thread-id": "t1"
+      },
+      "hostID": "6f1c1a52-2f7e-4d4b-9a51-3f0e6c1b2a90",
+      "threadID": "t1"
+    }
+  },
+  "error": {
+    "collapseId": "error-t1",
+    "payload": {
+      "aps": {
+        "alert": {
+          "title": "Fix the flaky test",
+          "subtitle": "Error",
+          "body": "agent exited"
+        },
+        "sound": "default",
+        "content-available": 1,
+        "thread-id": "t1"
+      },
+      "hostID": "6f1c1a52-2f7e-4d4b-9a51-3f0e6c1b2a90",
+      "threadID": "t1"
+    }
+  }
+}

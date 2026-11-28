@@ -1,0 +1,130 @@
+{
+  "version": 1700000000000,
+  "host": {
+    "name": "my-mac"
+  },
+  "agents": [
+    {
+      "id": "mock",
+      "name": "Mock Agent",
+      "kind": "mock"
+    }
+  ],
+  "directories": [
+    {
+      "id": "project",
+      "name": "project",
+      "git": false
+    }
+  ],
+  "threads": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "title": "Deploy",
+      "agentId": "mock",
+      "agentName": "Mock Agent",
+      "agentKind": "mock",
+      "directoryName": "project",
+      "status": "needs_input",
+      "updatedAt": 1700000000000,
+      "preview": "⚙︎ Run `pnpm test`",
+      "pendingInput": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "kind": "approval"
+      },
+      "links": []
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "title": "Pick a cache",
+      "agentId": "mock",
+      "agentName": "Mock Agent",
+      "agentKind": "mock",
+      "directoryName": "project",
+      "status": "needs_input",
+      "updatedAt": 1700000000000,
+      "preview": "ask",
+      "pendingInput": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "kind": "question"
+      },
+      "links": []
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "title": "Say hi",
+      "agentId": "mock",
+      "agentName": "Mock Agent",
+      "agentKind": "mock",
+      "directoryName": "project",
+      "status": "awaiting_reply",
+      "updatedAt": 1700000000000,
+      "preview": "Done. Anything else?",
+      "links": []
+    }
+  ],
+  "pending": [
+    {
+      "threadId": "00000000-0000-4000-8000-000000000001",
+      "threadTitle": "Deploy",
+      "agentName": "Mock Agent",
+      "agentKind": "mock",
+      "title": "Run `pnpm test`",
+      "toolKind": "execute",
+      "detail": "pnpm test",
+      "options": [
+        {
+          "optionId": "approve",
+          "name": "Allow",
+          "kind": "allow_once"
+        },
+        {
+          "optionId": "reject",
+          "name": "Reject",
+          "kind": "reject_once"
+        }
+      ],
+      "alwaysAllowCommand": "pnpm test",
+      "id": "00000000-0000-4000-8000-000000000002",
+      "kind": "approval",
+      "createdAt": 1700000000000
+    },
+    {
+      "threadId": "00000000-0000-4000-8000-000000000003",
+      "threadTitle": "Pick a cache",
+      "agentName": "Mock Agent",
+      "agentKind": "mock",
+      "title": "Which cache should I use?",
+      "toolKind": "question",
+      "questions": [
+        {
+          "id": "question_0",
+          "header": "Cache",
+          "text": "Which cache should I use?",
+          "options": [
+            {
+              "value": "Redis",
+              "label": "Redis",
+              "description": "Fast, needs a server"
+            },
+            {
+              "value": "SQLite",
+              "label": "SQLite"
+            }
+          ],
+          "multiSelect": false,
+          "kind": "string",
+          "textField": "question_0_custom"
+        }
+      ],
+      "options": [],
+      "id": "00000000-0000-4000-8000-000000000004",
+      "kind": "question",
+      "createdAt": 1700000000000
+    }
+  ],
+  "integrations": {
+    "linear": false,
+    "github": false
+  }
+}
