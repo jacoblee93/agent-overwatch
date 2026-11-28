@@ -1,9 +1,6 @@
 {
   "name": "@jacoblee93/agent-overwatch",
   "version": "0.1.0",
-  "publishConfig": {
-    "access": "public"
-  },
   "description": "Run and supervise coding agents (Claude Code, Codex, Gemini CLI…) from your Apple Watch. This is the bridge and the `overwatch` CLI that run on your Mac.",
   "keywords": [
     "acp",
@@ -38,6 +35,9 @@
     "linux"
   ],
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "start": "node src/cli.ts start",
     "pair": "node src/cli.ts pair",
