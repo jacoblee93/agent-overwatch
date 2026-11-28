@@ -65,7 +65,7 @@ export interface Config {
   directories: DirectoryConfig[];
   /** Apple push notifications with your own APNs key (see push.ts). Takes precedence over the relay. */
   push?: PushConfig;
-  /** The Agent Overwatch relay (relay.ts): push without an APNs key of your own. On by default; false turns it off. */
+  /** The AgentOverwatch relay (relay.ts): push without an APNs key of your own. On by default; false turns it off. */
   relay?: { url?: string } | false;
   /** Tool calls the bridge approves on its own (see approvals.ts). Default: read, search and think. */
   approvals?: { autoAllow?: { kinds?: string[]; commands?: string[] } };

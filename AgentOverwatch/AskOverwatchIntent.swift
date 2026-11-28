@@ -43,7 +43,7 @@ enum AskOverwatchError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noHost: "Add a host in Agent Overwatch first."
+        case .noHost: "Add a host in AgentOverwatch first."
         case .noAgent: "That host has no agents set up."
         case .noDirectory: "That host has no directories. Run `overwatch dirs add` on your Mac."
         }

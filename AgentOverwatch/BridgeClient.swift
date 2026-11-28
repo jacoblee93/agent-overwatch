@@ -17,7 +17,7 @@ enum BridgeError: LocalizedError {
     }
 }
 
-/// Thin async client for the Agent Overwatch bridge HTTP API.
+/// Thin async client for the AgentOverwatch bridge HTTP API.
 struct BridgeClient {
     let baseURL: URL
     let token: String

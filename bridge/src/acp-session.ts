@@ -102,7 +102,7 @@ const CLIENT = {
   // No fs or terminal: agents use their own tools. Form elicitation: agents can ask
   // multiple-choice questions (e.g. Claude's AskUserQuestion).
   clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } },
-  clientInfo: { name: "agent-overwatch", title: "Agent Overwatch", version: VERSION },
+  clientInfo: { name: "agent-overwatch", title: "AgentOverwatch", version: VERSION },
 };
 
 function startProcess(agent: AgentConfig, cwd: string): ChildProcessWithoutNullStreams {
@@ -117,7 +117,7 @@ function startProcess(agent: AgentConfig, cwd: string): ChildProcessWithoutNullS
 async function initialize(peer: JsonRpcPeer): Promise<InitializeResult> {
   const init = await peer.request<InitializeResult>("initialize", CLIENT);
   if (init.protocolVersion !== ACP_PROTOCOL_VERSION) {
-    throw new Error(`agent speaks ACP protocol v${init.protocolVersion}; Agent Overwatch supports v${ACP_PROTOCOL_VERSION}`);
+    throw new Error(`agent speaks ACP protocol v${init.protocolVersion}; AgentOverwatch supports v${ACP_PROTOCOL_VERSION}`);
   }
   return init;
 }

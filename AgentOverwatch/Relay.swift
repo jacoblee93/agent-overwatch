@@ -2,7 +2,7 @@ import CryptoKit
 import DeviceCheck
 import Foundation
 
-/// The Agent Overwatch relay: Apple push for hosts without an APNs key of their own.
+/// The AgentOverwatch relay: Apple push for hosts without an APNs key of their own.
 /// The watch only ever registers with this build's own relay (OVERWATCH_RELAY_URL in
 /// Config/Base.xcconfig), whatever a host suggests.
 ///

@@ -36,7 +36,7 @@ export interface PullRequest {
   unresolvedThreads: number;
   /** A configured directory that's a checkout of this repo, if any (to start the thread there). */
   directoryId?: string;
-  /** Agent Overwatch threads linked to this PR. */
+  /** AgentOverwatch threads linked to this PR. */
   threadIds?: string[];
 }
 

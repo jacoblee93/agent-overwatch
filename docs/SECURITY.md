@@ -1,6 +1,6 @@
 # Security
 
-Agent Overwatch lets a watch start programs on your Mac, so the bridge is built to only listen to watches you paired, and to only run what you allowed.
+AgentOverwatch lets a watch start programs on your Mac, so the bridge is built to only listen to watches you paired, and to only run what you allowed.
 
 ## What the bridge will run
 

@@ -1,5 +1,5 @@
 /**
- * The Agent Overwatch relay (relay/ in this repo, a Cloudflare Worker): Apple push
+ * The AgentOverwatch relay (relay/ in this repo, a Cloudflare Worker): Apple push
  * for bridges without an APNs key of their own (only the app's publisher can have one).
  *
  * The bridge has its own Ed25519 identity (relay-key.pem in the overwatch home, 0600);

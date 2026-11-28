@@ -66,7 +66,7 @@ export async function runBridge() {
     log,
   });
 
-  log(`Agent Overwatch bridge "${config.hostName}"`);
+  log(`AgentOverwatch bridge "${config.hostName}"`);
   log(`  local API (admin token):  http://${config.listen.hostname}:${servers.ports.local}`);
   log(`  secure API (mTLS):        https://${config.secure.hostname}:${servers.ports.secure}`);
   log(`  pairing:                  https://${config.secure.hostname}:${servers.ports.pairing}`);

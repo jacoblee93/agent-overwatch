@@ -1,6 +1,6 @@
 # agent-overwatch
 
-The bridge and `overwatch` CLI for [Agent Overwatch](https://github.com/jacoblee93/agent-overwatch): start, watch and steer coding agents (Claude Code, Codex, Gemini CLI, any [ACP](https://agentclientprotocol.com) agent) from your Apple Watch. Approve tool calls, answer their questions and reply from your wrist.
+The bridge and `overwatch` CLI for [AgentOverwatch](https://github.com/jacoblee93/agent-overwatch): start, watch and steer coding agents (Claude Code, Codex, Gemini CLI, any [ACP](https://agentclientprotocol.com) agent) from your Apple Watch. Approve tool calls, answer their questions and reply from your wrist.
 
 It runs on your Mac, next to your code. The watch talks only to it, over mutual TLS with a certificate it gets when you pair.
 

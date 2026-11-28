@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 120 120">
-  <!-- Agent Overwatch app icon ("Ping"): you at the center, agents in the ring's gaps,
+  <!-- AgentOverwatch app icon ("Ping"): you at the center, agents in the ring's gaps,
        the amber one pinging because it needs you. watchOS masks this to a circle. -->
   <rect width="120" height="120" fill="#000"/>
   <g fill="none" stroke="#5CD6E0" stroke-width="9" stroke-linecap="round">

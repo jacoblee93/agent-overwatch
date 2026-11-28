@@ -1,5 +1,5 @@
 /**
- * Agent Overwatch relay (Cloudflare Worker + Durable Objects).
+ * AgentOverwatch relay (Cloudflare Worker + Durable Objects).
  *
  * Phase 1: Apple push for self-hosted bridges, so people using the published app
  * don't need an APNs key of their own (only the app's publisher can have one).

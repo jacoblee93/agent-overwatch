@@ -1,4 +1,4 @@
-# Agent Overwatch relay
+# AgentOverwatch relay
 
 A Cloudflare Worker (with Durable Objects) that sends Apple push notifications for
 self-hosted bridges. Only the app's publisher can hold its APNs key, so App Store

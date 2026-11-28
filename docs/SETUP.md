@@ -85,7 +85,7 @@ Pairing an address the watch already knows re-pairs it in place, and the bridge 
 
 ## Push notifications
 
-They work out of the box. The bridge sends them through the **Agent Overwatch relay** (`relay/`, a Cloudflare Worker that holds the app's APNs key; only an app's publisher can have one). The watch registers its push token with the relay for your bridge and gives the bridge an opaque handle, which the bridge can push to and nothing else. Requests are signed with the bridge's own key and rate-limited, and the relay stores no notification contents. `overwatch push` shows the setup, and `overwatch push test` buzzes your wrist.
+They work out of the box. The bridge sends them through the **AgentOverwatch relay** (`relay/`, a Cloudflare Worker that holds the app's APNs key; only an app's publisher can have one). The watch registers its push token with the relay for your bridge and gives the bridge an opaque handle, which the bridge can push to and nothing else. Requests are signed with the bridge's own key and rate-limited, and the relay stores no notification contents. `overwatch push` shows the setup, and `overwatch push test` buzzes your wrist.
 
 **With your own APNs key** (for your own build of the app), the relay isn't used: create a key with Apple Push Notifications enabled at [developer.apple.com → Keys](https://developer.apple.com/account/resources/authkeys/add), download the `.p8`, and:
 

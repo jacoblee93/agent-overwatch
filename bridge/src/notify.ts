@@ -4,7 +4,7 @@ import type { NeedsInputEvent } from "./sessions.ts";
 /**
  * Optional push via ntfy (https://ntfy.sh, or a self-hosted server). The ntfy
  * iOS app's notifications mirror to the paired watch, so you get a buzz even
- * when Agent Overwatch isn't running. Off unless `notify.ntfyUrl` is set.
+ * when AgentOverwatch isn't running. Off unless `notify.ntfyUrl` is set.
  *
  * Only the agent name, thread title and a short summary are sent. Prefer a
  * self-hosted server or a long random topic name: anyone who knows a public

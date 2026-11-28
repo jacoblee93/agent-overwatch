@@ -23,7 +23,7 @@ import { pairingAddress } from "./pairing.ts";
 import { VERSION } from "./version.ts";
 import { listWorktrees, removeWorktree, worktreeRoot } from "./worktrees.ts";
 
-const HELP = `overwatch — bridge between Agent Overwatch on your Apple Watch and your coding agents
+const HELP = `overwatch — bridge between AgentOverwatch on your Apple Watch and your coding agents
 
 Usage: overwatch <command>
 
@@ -323,7 +323,7 @@ async function pushCommand(sub: string): Promise<number> {
   if (!config.push && relayURL(config)) {
     const id = loadRelayIdentity(overwatchHome());
     const viaRelay = regs.filter((r) => r.relayHandle).length;
-    console.log(`Push: via the Agent Overwatch relay (${relayURL(config)}), relay ID ${id.bridgeId}`);
+    console.log(`Push: via the AgentOverwatch relay (${relayURL(config)}), relay ID ${id.bridgeId}`);
     console.log(
       viaRelay
         ? `${viaRelay} watch registration(s) through the relay.`
@@ -335,7 +335,7 @@ async function pushCommand(sub: string): Promise<number> {
     let sent = 0;
     for (const r of regs.filter((x) => x.relayHandle)) {
       const res = await relay.push(r.relayHandle!, {
-        aps: { alert: { title: "Agent Overwatch", body: "Test notification through the relay" } },
+        aps: { alert: { title: "AgentOverwatch", body: "Test notification through the relay" } },
         hostID: r.hostId,
       });
       console.log(`  …${r.token.slice(-8)}: ${res.status === 200 ? "sent" : `failed (${res.status} ${res.reason ?? ""})`}`);
@@ -370,7 +370,7 @@ async function pushCommand(sub: string): Promise<number> {
   let ok = 0;
   for (const r of regs) {
     const res = await apns.send(r.token, r.environment, {
-      aps: { alert: { title: "Agent Overwatch", body: "Test notification from your bridge" }, sound: "default" },
+      aps: { alert: { title: "AgentOverwatch", body: "Test notification from your bridge" }, sound: "default" },
     });
     console.log(`  …${r.token.slice(-8)}: ${res.status === 200 ? "sent" : `failed (${res.status} ${res.reason ?? ""})`}`);
     if (res.status === 200) ok++;
@@ -419,7 +419,7 @@ async function pairCommand(given: string | undefined): Promise<number> {
     // Kept short so the QR code stays small: the watch learns the host's name while pairing.
     const link = `agentoverwatch://pair?${new URLSearchParams({ h: address ?? "localhost", c: code })}`;
     if (!address) console.log("  Pairing with localhost, which only works in the simulator.\n");
-    console.log("  Scan this with your iPhone's camera, then tap to open it in Overwatch:\n");
+    console.log("  Scan this with your iPhone's camera, then tap to open it in AgentOverwatch:\n");
     console.log(qrTerminal(link, { quiet: 3, ecc: "L" }).replace(/^/gm, "  "));
     console.log(`\n  The iPhone hands it to your watch, which pairs on its own (keep the watch app open).`);
     console.log(`  Won't scan? Press Enter to show it as an image. No iPhone app? \`overwatch pair --type\`.\n`);
@@ -650,7 +650,7 @@ function run(cmd: string, args: string[]): Promise<{ ok: boolean; out: string }>
 }
 
 async function doctor(): Promise<boolean> {
-  console.log("\nAgent Overwatch doctor\n");
+  console.log("\nAgentOverwatch doctor\n");
 
   const [maj = 0, min = 0] = process.versions.node.split(".").map(Number);
   report(maj > 22 || (maj === 22 && min >= 18) ? "ok" : "fail", `Node.js ${process.versions.node}`, "Install Node.js 22.18 or newer.");

@@ -1,4 +1,4 @@
-# Using Agent Overwatch
+# Using AgentOverwatch
 
 ## Home screen
 
@@ -55,7 +55,7 @@ Threads link to the PRs and issues in their prompt, any that come up in their tr
 
 ## Notifications
 
-- **Instant push** when something needs you, through the Agent Overwatch relay (or your own APNs key). Each thread's notifications stack together.
+- **Instant push** when something needs you, through the AgentOverwatch relay (or your own APNs key). Each thread's notifications stack together.
 - While the app is open, it updates live and taps your wrist.
 - Otherwise the watch checks in when watchOS lets it refresh in the background (roughly every 15 minutes).
 - **ntfy** works without an Apple developer account: set `notify.ntfyUrl` in the config to an [ntfy](https://ntfy.sh) topic and install the ntfy iPhone app; its notifications show on the watch. Only the agent name, thread title and a short summary are sent. Use a self-hosted server or a long random topic, since anyone who knows a public topic can read it.

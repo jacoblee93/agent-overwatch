@@ -1,4 +1,4 @@
-# Agent Overwatch
+# AgentOverwatch
 
 Your coding agents, over your watch. Start Claude Code, Codex, Deep Agents or any [ACP](https://agentclientprotocol.com) agent on your Mac from your Apple Watch, then approve its tool calls, answer its questions and reply when it's done, without going back to your desk.
 

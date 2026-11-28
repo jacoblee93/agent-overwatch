@@ -297,7 +297,7 @@ struct Overview: Codable, Hashable {
     let pending: [PendingInput]
     /// Which integrations the host is logged in to.
     var integrations: Integrations?
-    /// Set when the host sends push through the Agent Overwatch relay (no APNs key of its own).
+    /// Set when the host sends push through the AgentOverwatch relay (no APNs key of its own).
     var relay: RelayInfo?
     /// This watch's device id on the bridge (paired hosts).
     var deviceId: String?
