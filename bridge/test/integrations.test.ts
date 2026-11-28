@@ -297,3 +297,19 @@ describe("github", () => {
     sessions.shutdown();
   });
 });
+
+describe("linear endpoint override", () => {
+  test("Linear by default; a stand-in only over https or to localhost (the API key goes with it)", async () => {
+    const { linearEndpoint } = await import("../src/linear.ts");
+    expect(linearEndpoint(undefined)).toBe("https://api.linear.app/graphql");
+    expect(linearEndpoint("http://127.0.0.1:4000/graphql")).toBe("http://127.0.0.1:4000/graphql");
+    expect(linearEndpoint("https://linear.example.com/graphql")).toBe("https://linear.example.com/graphql");
+    let threw = false;
+    try {
+      linearEndpoint("http://evil.example.com/graphql");
+    } catch {
+      threw = true;
+    }
+    expect(threw).toBe(true);
+  });
+});

@@ -25,7 +25,20 @@ export interface LinearIssue {
 
 export const KEYCHAIN_SERVICE = "agent-overwatch";
 export const KEYCHAIN_ACCOUNT = "linear";
-const ENDPOINT = "https://api.linear.app/graphql";
+const DEFAULT_ENDPOINT = "https://api.linear.app/graphql";
+
+/**
+ * Where to send Linear queries: Linear itself, or OVERWATCH_LINEAR_ENDPOINT (a stand-in for tests
+ * and demos). The API key goes with every query, so only https, or plain http to this machine.
+ */
+export function linearEndpoint(env: string | undefined = process.env.OVERWATCH_LINEAR_ENDPOINT): string {
+  if (!env) return DEFAULT_ENDPOINT;
+  const url = new URL(env);
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local))
+    throw new Error("OVERWATCH_LINEAR_ENDPOINT must be https://, or http:// to localhost");
+  return url.href;
+}
 const MAX_DESCRIPTION = 8000;
 
 /** The Linear API key from LINEAR_API_KEY, or the macOS Keychain. */
@@ -79,7 +92,7 @@ export class LinearSource {
     if (!this.enabled) throw new LinearError("Linear isn't set up. Run `overwatch linear login` on the host.");
     let res: Response;
     try {
-      res = await this.fetchImpl(ENDPOINT, {
+      res = await this.fetchImpl(linearEndpoint(), {
         method: "POST",
         headers: { "content-type": "application/json", authorization: this.key! },
         body: JSON.stringify({ query }),
