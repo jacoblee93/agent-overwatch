@@ -26,7 +26,7 @@ You need a Mac (or any machine with Node.js 22.18+), and an Apple Watch on watch
 **1. Install it, and choose what the watch may run.**
 
 ```bash
-npm install -g agent-overwatch
+npm install -g @jacoblee93/agent-overwatch
 overwatch init
 ```
 
@@ -118,7 +118,7 @@ overwatch token                 Print the admin token (for curl and the simulato
 overwatch --version             Print the version
 ```
 
-Everything lives in `~/.agent-overwatch/`: the config, threads, paired devices, keys and, for the daemon, `bridge.log`. To update: `npm install -g agent-overwatch@latest && overwatch daemon restart`.
+Everything lives in `~/.agent-overwatch/`: the config, threads, paired devices, keys and, for the daemon, `bridge.log`. To update: `npm install -g @jacoblee93/agent-overwatch@latest && overwatch daemon restart`.
 
 ## More
 
