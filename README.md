@@ -6,16 +6,16 @@ Your coding agents, over your watch. Start Claude Code, Codex, Deep Agents or an
   <img src="docs/images/demo.gif" width="420" alt="Open the app from the watch face, start a thread from a Linear ticket by voice, approve opening a pull request from a notification, and get told when it's done">
 </p>
 
+- **See what needs you.** The agent ring shows every running agent and turns amber when one is waiting on you, in the app and on your watch face.
+- **Answer from your wrist.** Allow or deny a command (or always allow it), tap an answer to an agent's question, dictate a reply, or mark a thread done, right from the notification. Agents are told their replies are read on a watch, so they keep them short.
+- **Start work anywhere.** Dictate a prompt or say "Ask Overwatch" to Siri. Start from a GitHub PR (resolve comments, review, babysit CI) or a Linear issue. Each thread can get its own git worktree, so agents don't collide.
+- **Private by design.** Your watch talks to your Mac over mutual TLS (mTLS), with a certificate it gets when you pair. The tunnel in between (Tailscale Funnel or similar) only forwards the encrypted traffic, so code, prompts and transcripts stay between your watch and your Mac. Notifications carry a short summary; see [the privacy policy](docs/PRIVACY.md) for what the push relay sees.
+
 <p align="center">
   <img src="docs/images/home.png" width="240" alt="Home screen: the agent ring and what needs you">
   <img src="docs/images/question.png" width="240" alt="An agent asks which cache to use; tap an answer">
   <img src="docs/images/approval.png" width="240" alt="Approve a shell command, or always allow it">
 </p>
-
-- **See what needs you.** The agent ring shows every running agent and turns amber when one is waiting on you, in the app and on your watch face.
-- **Answer from your wrist.** Allow or deny a command (or always allow it), tap an answer to an agent's question, dictate a reply, or mark a thread done, right from the notification. Agents are told their replies are read on a watch, so they keep them short.
-- **Start work anywhere.** Dictate a prompt or say "Ask Overwatch" to Siri. Start from a GitHub PR (resolve comments, review, babysit CI) or a Linear issue. Each thread can get its own git worktree, so agents don't collide.
-- **Private by design.** Your watch talks to your Mac over mutual TLS (mTLS), with a certificate it gets when you pair. The tunnel in between (Tailscale Funnel or similar) only forwards the encrypted traffic, so code, prompts and transcripts stay between your watch and your Mac. Notifications carry a short summary; see [the privacy policy](docs/PRIVACY.md) for what the push relay sees.
 
 ```
  Apple Watch ══mTLS══▶ tunnel (raw TCP) ══▶ bridge on your Mac ──ACP over stdio──▶ agents
