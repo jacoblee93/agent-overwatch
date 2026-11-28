@@ -3,6 +3,10 @@
 Your coding agents, over your watch. Start Claude Code, Codex, Deep Agents or any [ACP](https://agentclientprotocol.com) agent on your Mac from your Apple Watch, then approve its tool calls, answer its questions and reply when it's done, without going back to your desk.
 
 <p align="center">
+  <img src="docs/images/demo.gif" width="420" alt="Open the app from the watch face, start a thread from a Linear ticket by voice, approve opening a pull request from a notification, and get told when it's done">
+</p>
+
+<p align="center">
   <img src="docs/images/home.png" width="240" alt="Home screen: the agent ring and what needs you">
   <img src="docs/images/question.png" width="240" alt="An agent asks which cache to use; tap an answer">
   <img src="docs/images/approval.png" width="240" alt="Approve a shell command, or always allow it">
