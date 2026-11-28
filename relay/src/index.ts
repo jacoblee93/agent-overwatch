@@ -4,7 +4,9 @@
  * Phase 1: Apple push for self-hosted bridges, so people using the published app
  * don't need an APNs key of their own (only the app's publisher can have one).
  *
- *   watch  ── POST /v1/push/handles {bridgeId, token, environment} ──▶ relay   → {handle} (pending)
+ *   watch  ── GET  /v1/attest/challenge, then POST /v1/attest {keyId, challenge, attestation}
+ *             (once: App Attest proves it's the genuine app, and the relay keeps its key)
+ *   watch  ── POST /v1/push/handles {bridgeId, token, environment, keyId} + assertion ──▶ relay → {handle} (pending)
  *   watch  ── gives the handle to its bridge over their own encrypted connection
  *   bridge ── POST /v1/push/handles/:handle/claim  (signed) ──▶ relay          (claimed)
  *   bridge ── POST /v1/push {handle, payload}       (signed) ──▶ relay ──▶ APNs
@@ -18,6 +20,7 @@
  * signed requests also per bridge, pushes per day. Nothing logs tokens or contents.
  */
 import { DurableObject } from "cloudflare:workers";
+import { fromB64, verifyAssertion, verifyAttestation } from "./attest.ts";
 import { b64url, fromB64url, HttpError, json, parse, readBody, sanitizePayload, str, verifyBridge } from "./lib.ts";
 
 interface RateLimit {
@@ -27,6 +30,9 @@ interface RateLimit {
 export interface Env {
   BRIDGES: DurableObjectNamespace<BridgeObject>;
   TOKENS: DurableObjectNamespace<TokenObject>;
+  /** One per App Attest key (named by its ID), and one per outstanding attestation challenge. */
+  ATTEST_KEYS: DurableObjectNamespace<AttestKeyObject>;
+  CHALLENGES: DurableObjectNamespace<ChallengeObject>;
   /** Every request, before any work: per IP, and a ceiling across everyone. */
   IP_LIMIT: RateLimit;
   GLOBAL_LIMIT: RateLimit;
@@ -63,7 +69,13 @@ const UNUSED_TTL_MS = 90 * 24 * 3600_000;
 const REPLAY_TTL_MS = 3 * 60_000;
 const DAY_MS = 24 * 3600_000;
 
+const CHALLENGE_TTL_MS = 5 * 60_000;
+/** Attested keys are forgotten after a year unused; the app then attests a new one. */
+const KEY_TTL_MS = 365 * DAY_MS;
+
 const BRIDGE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const KEY_ID_RE = /^[A-Za-z0-9+/]{43}=$/;
+const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
 const HANDLE_RE = /^[A-Za-z0-9_-]{22}$/;
 const TOKEN_RE = /^[0-9a-f]{64,200}$/;
 
@@ -110,6 +122,54 @@ async function sendApns(env: Env, h: Handle, payload: object, collapseId?: strin
   if (res.ok) return { status: res.status };
   const reason = ((await res.json().catch(() => ({}))) as { reason?: string }).reason;
   return { status: res.status, reason };
+}
+
+// ---- App Attest ---------------------------------------------------------------
+
+/** One per attestation challenge (named by it): issued, then used at most once within 5 minutes. */
+export class ChallengeObject extends DurableObject<Env> {
+  async issue(): Promise<void> {
+    await this.ctx.storage.put("at", Date.now());
+    await this.ctx.storage.setAlarm(Date.now() + CHALLENGE_TTL_MS);
+  }
+
+  async use(): Promise<boolean> {
+    const at = await this.ctx.storage.get<number>("at");
+    await this.ctx.storage.deleteAll();
+    return at !== undefined && Date.now() - at < CHALLENGE_TTL_MS;
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+  }
+}
+
+/** One per attested key (named by its key ID): its public key and the last assertion counter. */
+export class AttestKeyObject extends DurableObject<Env> {
+  /** Keeps a newly attested key. A key ID is only ever attested once. */
+  async store(publicKey: Uint8Array): Promise<boolean> {
+    if (await this.ctx.storage.get("key")) return false;
+    await this.ctx.storage.put({ key: publicKey, counter: 0, used: Date.now() });
+    await this.ctx.storage.setAlarm(Date.now() + KEY_TTL_MS);
+    return true;
+  }
+
+  async publicKey(): Promise<Uint8Array | undefined> {
+    return this.ctx.storage.get<Uint8Array>("key");
+  }
+
+  /** Accepts an assertion's counter if it's higher than any before it (so each assertion works once). */
+  async advance(counter: number): Promise<boolean> {
+    const last = await this.ctx.storage.get<number>("counter");
+    if (last === undefined || counter <= last) return false;
+    await this.ctx.storage.put({ counter, used: Date.now() });
+    await this.ctx.storage.setAlarm(Date.now() + KEY_TTL_MS);
+    return true;
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+  }
 }
 
 // ---- per-token state ------------------------------------------------------------
@@ -267,16 +327,55 @@ async function route(req: Request, env: Env): Promise<Response> {
   const bridge = (id: string) => env.BRIDGES.get(env.BRIDGES.idFromName(id));
   const reply = (r: Result) => json(r, r.status === 200 ? 200 : [404, 409, 429].includes(r.status) ? r.status : 502);
 
-  // The watch registers its push token for one bridge and gets back a (pending) handle to give that bridge.
-  if (path === "/v1/push/handles" && req.method === "POST") {
+  const appId = `${env.APNS_TEAM_ID}.${env.APNS_TOPIC}`;
+  const attestKey = (keyId: string) => env.ATTEST_KEYS.get(env.ATTEST_KEYS.idFromName(keyId));
+  const challengeObject = (c: string) => env.CHALLENGES.get(env.CHALLENGES.idFromName(c));
+  const registrationLimit = async () => {
     if (!(await env.REGISTER_LIMIT.limit({ key: `ip:${ip}` })).success) throw new HttpError(429, "slow down");
+  };
+
+  // App Attest, step 1: a one-time challenge for the app's attestation.
+  if (path === "/v1/attest/challenge" && req.method === "GET") {
+    await registrationLimit();
+    const challenge = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    await challengeObject(challenge).issue();
+    return json({ challenge });
+  }
+
+  // App Attest, step 2: Apple vouches for the app's key; the relay keeps it for checking assertions.
+  if (path === "/v1/attest" && req.method === "POST") {
+    await registrationLimit();
     const body = parse(await readBody(req));
+    const keyId = String(body.keyId ?? "");
+    const challenge = String(body.challenge ?? "");
+    if (!KEY_ID_RE.test(keyId)) throw new HttpError(400, "bad keyId");
+    if (!CHALLENGE_RE.test(challenge) || typeof body.attestation !== "string") throw new HttpError(400, "bad attestation");
+    if (!(await challengeObject(challenge).use())) throw new HttpError(400, "unknown or expired challenge");
+    const publicKey = await verifyAttestation(keyId, new TextEncoder().encode(challenge), fromB64(body.attestation), { appId });
+    if (!(await attestKey(keyId).store(publicKey))) throw new HttpError(409, "key already attested");
+    return json({ ok: true });
+  }
+
+  // The watch registers its push token for one bridge and gets back a (pending) handle to give that bridge.
+  // It must come from the genuine app: an App Attest assertion over the exact body (x-ow-assertion).
+  if (path === "/v1/push/handles" && req.method === "POST") {
+    await registrationLimit();
+    const raw = await readBody(req);
+    const body = parse(raw);
     const bridgeId = String(body.bridgeId ?? "");
     const token = String(body.token ?? "").toLowerCase();
     const environment = body.environment;
+    const keyId = String(body.keyId ?? "");
     if (!BRIDGE_ID_RE.test(bridgeId)) throw new HttpError(400, "bad bridgeId");
     if (!TOKEN_RE.test(token)) throw new HttpError(400, "bad token");
     if (environment !== "production" && environment !== "development") throw new HttpError(400, "bad environment");
+    if (!KEY_ID_RE.test(keyId)) throw new HttpError(400, "bad keyId");
+    const key = attestKey(keyId);
+    const publicKey = await key.publicKey();
+    // The app attests a new key when it sees this (its key is unknown here, or was forgotten).
+    if (!publicKey) return json({ error: "unattested", reason: "Unattested" }, 401);
+    const counter = await verifyAssertion(publicKey, raw, fromB64(req.headers.get("x-ow-assertion") ?? ""), appId);
+    if (!(await key.advance(counter))) throw new HttpError(401, "replayed assertion");
     return json({ handle: await bridge(bridgeId).registerHandle(bridgeId, token, environment) });
   }
 

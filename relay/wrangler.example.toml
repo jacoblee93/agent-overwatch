@@ -19,6 +19,14 @@ class_name = "BridgeObject"
 name = "TOKENS"
 class_name = "TokenObject"
 
+[[durable_objects.bindings]]
+name = "ATTEST_KEYS"
+class_name = "AttestKeyObject"
+
+[[durable_objects.bindings]]
+name = "CHALLENGES"
+class_name = "ChallengeObject"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["BridgeObject"]
@@ -26,6 +34,10 @@ new_sqlite_classes = ["BridgeObject"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["TokenObject"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["AttestKeyObject", "ChallengeObject"]
 
 # Every request, first: 120 a minute per IP, 3000 a minute overall (counted per Cloudflare location).
 [[ratelimits]]
@@ -38,7 +50,8 @@ name = "GLOBAL_LIMIT"
 namespace_id = "1004"
 simple = { limit = 3000, period = 60 }
 
-# Per bridge: 30 signed requests (pushes, claims, removals) a minute. Per IP: 10 push registrations a minute.
+# Per bridge: 30 signed requests (pushes, claims, removals) a minute. Per IP: 10 push registrations
+# (and App Attest challenges and attestations) a minute.
 [[ratelimits]]
 name = "PUSH_LIMIT"
 namespace_id = "1001"
