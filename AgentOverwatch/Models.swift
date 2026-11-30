@@ -286,6 +286,43 @@ extension Overview {
         return real.isEmpty ? agents : real
         #endif
     }
+
+    /// Whether an agent is working right now in this directory's own checkout (not in a worktree),
+    /// where a second agent would be editing the same files.
+    func hasBusyAgent(in directory: NamedRef) -> Bool {
+        threads.contains { $0.status.isBusy && $0.branch == nil && $0.directoryName == directory.name }
+    }
+
+    /// Why a new thread here starts on its own branch unless you turn it off, or nil when it's
+    /// just what you last chose for this directory.
+    func worktreeReason(for directory: NamedRef, seeded: Bool) -> WorktreeReason? {
+        guard directory.git == true else { return nil }
+        if seeded { return .linkedWork }
+        if hasBusyAgent(in: directory) { return .busyCheckout }
+        return nil
+    }
+
+    /// New branch's starting value: on for Linear and PR work (it ends in a branch anyway) and
+    /// while another agent is busy in the same checkout; otherwise what you last chose there.
+    func startsInWorktree(_ directory: NamedRef, seeded: Bool) -> Bool {
+        guard directory.git == true else { return false }
+        return worktreeReason(for: directory, seeded: seeded) != nil
+            || UserDefaults.standard.bool(forKey: Self.worktreeKey(directory.id))
+    }
+
+    /// The New branch choice you last made by hand for a directory.
+    static func worktreeKey(_ directoryID: String) -> String { "worktree.\(directoryID)" }
+}
+
+enum WorktreeReason {
+    case linkedWork, busyCheckout
+
+    var note: String {
+        switch self {
+        case .linkedWork: "On for issue and PR work, so it gets its own branch."
+        case .busyCheckout: "On because another agent is working in this directory."
+        }
+    }
 }
 
 struct Overview: Codable, Hashable {

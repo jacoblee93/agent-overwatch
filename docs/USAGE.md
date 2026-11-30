@@ -41,7 +41,7 @@ Each turn ends with a summary like "Edited 2 files (+12 −3) · ran 3 commands"
 
 Dictate or type the prompt and tap **Start**. Under **Options**: the agent, directory, model, effort, mode and, in a git repo, **New branch**. Model, effort and mode come from the agent itself, and every pick is remembered for the next thread (and for "Ask Overwatch"). You can change them mid-thread too.
 
-**New branch** gives the thread its own branch (`overwatch/<words-from-the-prompt>-<id>`) in its own git worktree under `~/.agent-overwatch/worktrees/`, starting from the repo's current HEAD, so several agents can work in one repo at once. Deleting the thread removes the worktree only if nothing would be lost (no uncommitted changes, no unpushed or unmerged commits); otherwise it's kept with its branch, `overwatch worktrees` lists it, and `overwatch worktrees clean` removes it once you've merged or pushed the work.
+**New branch** gives the thread its own branch (`overwatch/<words-from-the-prompt>-<id>`) in its own git worktree under `~/.agent-overwatch/worktrees/`, starting from the repo's current HEAD, so several agents can work in one repo at once. It starts on for threads from a Linear issue or a PR, and when another agent is already working in that directory; otherwise it's whatever you last chose there. A worktree starts from the last commit and has no installed dependencies or `.env`, so the agent may need to install them first. Deleting the thread removes the worktree only if nothing would be lost (no uncommitted changes, no unpushed or unmerged commits); otherwise it's kept with its branch, `overwatch worktrees` lists it, and `overwatch worktrees clean` removes it once you've merged or pushed the work.
 
 ## Pull requests and Linear
 

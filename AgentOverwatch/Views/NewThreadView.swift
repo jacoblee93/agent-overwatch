@@ -21,7 +21,8 @@ struct NewThreadView: View {
     @State private var settingsError: String?
     /// Setting id → chosen value.
     @State private var chosen: [String: String] = [:]
-    /// Run on its own branch in its own git worktree (remembered per directory).
+    /// Run on its own branch in its own git worktree. Starts from `Overview.startsInWorktree`;
+    /// only a choice you make here is remembered for the directory.
     @State private var newBranch = false
     /// Whether the seed's directory (e.g. the PR's repo) has been applied yet.
     @State private var seedDirectoryApplied = false
@@ -89,8 +90,12 @@ struct NewThreadView: View {
                         ForEach(overview.directories) { Text($0.name).tag(Optional($0.id)) }
                     }
                     if selectedDirectoryIsGit {
-                        Toggle(isOn: $newBranch) {
+                        Toggle(isOn: newBranchChoice) {
                             Label("New branch", systemImage: "arrow.triangle.branch")
+                        }
+                        if newBranch, let reason = worktreeReason {
+                            Text(reason.note).font(.caption2).foregroundStyle(.secondary)
+                                .listRowBackground(Color.clear)
                         }
                     }
                     settingPickers
@@ -122,19 +127,36 @@ struct NewThreadView: View {
         .onChange(of: agentID) { _, id in
             if let id { UserDefaults.standard.set(id, forKey: "lastAgent") }
         }
-        .onChange(of: newBranch) { _, on in
-            if let directoryID { UserDefaults.standard.set(on, forKey: "worktree.\(directoryID)") }
-        }
         .onChange(of: overview?.version) { _, _ in applyDefaults() }
         .task(id: "\(hostID?.uuidString ?? "")/\(agentID ?? "")") { await loadSettings() }
         .onChange(of: directoryID, initial: true) { _, id in
             if let id { model.currentDirectoryID = id }
-            newBranch = id.map { UserDefaults.standard.bool(forKey: "worktree.\($0)") } ?? false
+            newBranch = selectedDirectory.flatMap { dir in overview?.startsInWorktree(dir, seeded: seed != nil) } ?? false
         }
     }
 
-    private var selectedDirectoryIsGit: Bool {
-        overview?.directories.first { $0.id == directoryID }?.git == true
+    private var selectedDirectory: NamedRef? {
+        overview?.directories.first { $0.id == directoryID }
+    }
+
+    private var selectedDirectoryIsGit: Bool { selectedDirectory?.git == true }
+
+    /// Why New branch defaulted to on here, if it wasn't just your last choice.
+    private var worktreeReason: WorktreeReason? {
+        selectedDirectory.flatMap { overview?.worktreeReason(for: $0, seeded: seed != nil) }
+    }
+
+    /// The toggle: flipping it remembers your choice for the directory, except where it defaulted
+    /// on for a reason (issue or PR work, a busy checkout), which says nothing about next time.
+    private var newBranchChoice: Binding<Bool> {
+        Binding(
+            get: { newBranch },
+            set: { on in
+                newBranch = on
+                if let directoryID, worktreeReason == nil {
+                    UserDefaults.standard.set(on, forKey: Overview.worktreeKey(directoryID))
+                }
+            })
     }
 
     private var canStart: Bool {
@@ -237,7 +259,6 @@ struct NewThreadView: View {
             let thread = try await client.startThread(
                 agentId: agentID, directoryId: directoryID, prompt: seed?.prompt(instruction: instruction) ?? instruction, title: title,
                 branch: worktree ? seed?.branch : nil, settings: changedSettings, worktree: worktree)
-            UserDefaults.standard.set(worktree, forKey: "worktree.\(directoryID)")
             UserDefaults.standard.set(chosen, forKey: savedKey(agentID))
             UserDefaults.standard.set(agentID, forKey: "lastAgent")
             model.setProject(hostID: hostID, directoryID: directoryID)

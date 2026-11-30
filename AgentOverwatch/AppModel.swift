@@ -343,7 +343,7 @@ final class AppModel {
         else { throw AskOverwatchError.noDirectory }
         // Saved model/effort/mode picks; the bridge skips any the agent no longer offers.
         let settings = defaults.dictionary(forKey: "settings.\(agent.id)") as? [String: String] ?? [:]
-        let worktree = directory.git == true && defaults.bool(forKey: "worktree.\(directory.id)")
+        let worktree = overview.startsInWorktree(directory, seeded: false)
         // Fresh client: a failed request elsewhere may have replaced this host's connection meanwhile.
         guard let client = self.client(for: host.id) else { throw AskOverwatchError.noHost }
         let thread = try await client.startThread(agentId: agent.id, directoryId: directory.id, prompt: prompt, settings: settings, worktree: worktree)

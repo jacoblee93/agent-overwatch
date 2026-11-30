@@ -105,4 +105,41 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(HostProblem.classify(cancelled, auth: .mtls, rejection: .missingIdentity), .missingCredentials)
         XCTAssertEqual(HostProblem.classify(URLError(.notConnectedToInternet), auth: .mtls), .unreachable(offline: true))
     }
+
+    // MARK: New branch defaults
+
+    /// The fixture with its directory in a git repo and its threads given `statuses` (no worktrees).
+    private func overview(gitThreads statuses: [String]) throws -> Overview {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        var json = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appending(path: "contract/overview.json"))) as! [String: Any]
+        json["directories"] = [["id": "project", "name": "project", "git": true]]
+        let template = (json["threads"] as! [[String: Any]])[0]
+        json["threads"] = statuses.enumerated().map { i, status in
+            var t = template
+            t["id"] = "t\(i)"
+            t["status"] = status
+            t["pendingInput"] = nil
+            return t
+        }
+        return try JSONDecoder().decode(Overview.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
+    func testNewBranchDefaultsOnForIssueWorkAndBusyCheckouts() throws {
+        UserDefaults.standard.removeObject(forKey: Overview.worktreeKey("project"))
+        let quiet = try overview(gitThreads: ["awaiting_reply", "done"])
+        let dir = quiet.directories[0]
+        XCTAssertFalse(quiet.startsInWorktree(dir, seeded: false))
+        XCTAssertTrue(quiet.startsInWorktree(dir, seeded: true))
+        XCTAssertEqual(quiet.worktreeReason(for: dir, seeded: true), .linkedWork)
+
+        let busy = try overview(gitThreads: ["working"])
+        XCTAssertTrue(busy.startsInWorktree(dir, seeded: false))
+        XCTAssertEqual(busy.worktreeReason(for: dir, seeded: false), .busyCheckout)
+
+        // Your own choice for the directory still applies when nothing else does.
+        UserDefaults.standard.set(true, forKey: Overview.worktreeKey("project"))
+        defer { UserDefaults.standard.removeObject(forKey: Overview.worktreeKey("project")) }
+        XCTAssertTrue(quiet.startsInWorktree(dir, seeded: false))
+        XCTAssertNil(quiet.worktreeReason(for: dir, seeded: false))
+    }
 }
