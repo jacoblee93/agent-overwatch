@@ -18,6 +18,11 @@ struct RootView: View {
                         HostProblemView(host: item.host, problem: item.problem, lastUpdated: item.lastUpdated)
                     }
                 }
+                ForEach(model.reconnectingHosts) { host in
+                    Label("Reconnecting to \(host.name)…", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 inboxSection
                 newThreadButton
                 workingSection

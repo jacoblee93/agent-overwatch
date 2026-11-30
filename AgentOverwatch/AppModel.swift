@@ -8,6 +8,8 @@ struct HostState: Hashable {
     var error: String?
     var problem: HostProblem?
     var lastUpdated: Date?
+    /// The last request dropped and we're retrying: keep showing `overview`, with a quiet note.
+    var reconnecting = false
 }
 
 /// The app's state: paired hosts, what each last reported, and the actions on them.
@@ -45,6 +47,11 @@ final class AppModel {
     /// request often drops, so "can't reach the bridge" waits for a few in a row.
     @ObservationIgnored private var networkFailures: [UUID: Int] = [:]
     private static let failuresBeforeShowing = 3
+    /// One-shot refreshes retry network drops this many times, backing off 1, 2, 4, 8 s, within a
+    /// time budget (shorter in the background, where watchOS gives the app little time).
+    private static let refreshAttempts = 5
+    private static let refreshBudget: TimeInterval = 30
+    private static let backgroundRefreshBudget: TimeInterval = 15
 
     private init() {
         hosts = HostStore.loadHosts()
@@ -68,6 +75,11 @@ final class AppModel {
     var allThreads: [(host: Host, thread: ThreadSummary)] {
         hosts.flatMap { host in (states[host.id]?.overview?.threads ?? []).map { (host, $0) } }
             .sorted { $0.thread.updatedAt > $1.thread.updatedAt }
+    }
+
+    /// Hosts we're quietly retrying (their last data still shows), for the "Reconnecting…" note.
+    var reconnectingHosts: [Host] {
+        hosts.filter { states[$0.id]?.reconnecting == true && states[$0.id]?.problem == nil }
     }
 
     /// Hosts that currently have a problem, for the warning banners.
@@ -188,21 +200,34 @@ final class AppModel {
 
     func refresh(_ hostID: UUID, notify: Bool = false) async {
         let started = Date.now
-        for attempt in 1 ... 3 {
+        let budget = isActive ? Self.refreshBudget : Self.backgroundRefreshBudget
+        var delay: TimeInterval = 1
+        for attempt in 1 ... Self.refreshAttempts {
             // A fresh client each time: a failed attempt drops a dead connection.
             guard let client = client(for: hostID) else { return recordMissingCredentials(hostID) }
             do {
                 return apply(try await client.overview(), hostID: hostID, notify: notify)
             } catch {
-                // Retry network drops a couple of times (unless that's already taken a while: timeouts are slow).
-                if Self.isNetworkFlake(error) && attempt < 3 && Date.now.timeIntervalSince(started) < 20 && !Task.isCancelled {
+                // Network drops get a few more tries: the first requests after the watch has been idle
+                // often fail while its network wakes up. Within the budget, since timeouts are slow.
+                let elapsed = Date.now.timeIntervalSince(started)
+                if Self.isNetworkFlake(error) && attempt < Self.refreshAttempts && elapsed + delay < budget && !Task.isCancelled {
                     dropConnectionIfDead(error, hostID: hostID)
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    markReconnecting(hostID)
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    delay = min(delay * 2, 8)
                     continue
                 }
                 return record(error, for: hostID, showNow: true)
             }
         }
+    }
+
+    /// Show "Reconnecting…" over the last good data, if there is any and no problem is showing.
+    private func markReconnecting(_ hostID: UUID) {
+        guard var state = states[hostID], state.overview != nil, state.problem == nil, !state.reconnecting else { return }
+        state.reconnecting = true
+        states[hostID] = state
     }
 
     /// The network dropped or stalled (worth retrying), as opposed to a real answer like "revoked".
@@ -226,11 +251,12 @@ final class AppModel {
             let failures = networkFailures[hostID, default: 0] + 1
             networkFailures[hostID] = failures
             // Keep showing the last good data quietly until it's clearly not a blip.
-            if !showNow && failures < Self.failuresBeforeShowing { return }
+            if !showNow && failures < Self.failuresBeforeShowing { return markReconnecting(hostID) }
         }
         var state = states[hostID, default: HostState()]
         state.error = error.localizedDescription
         state.problem = HostProblem.classify(error, auth: host.auth)
+        state.reconnecting = false
         states[hostID] = state
         sharePairedMacs()
     }
