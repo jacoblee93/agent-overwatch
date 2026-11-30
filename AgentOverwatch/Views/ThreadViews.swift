@@ -112,8 +112,10 @@ struct ThreadDetailView: View {
     @State private var busy = false
     @State private var confirmClose = false
     @State private var showThoughts = false
-    /// Whether the end of the thread is on screen (then new messages scroll it into view).
-    @State private var atBottom = true
+    /// The row whose end is on screen, if it's the thread's last row: only then do new messages
+    /// scroll the view. An id, not a flag, so the old last row going away can't clear it after the
+    /// new last row has appeared.
+    @State private var visibleEnd: String?
     private static let pendingID = "thread-pending"
 
     /// Changes when there's something new at the end: a message or tool call, or a pending input.
@@ -136,7 +138,7 @@ struct ThreadDetailView: View {
                             TranscriptRow(item: item).id(item.id)
                                 .listRowBackground(item.kind == .user ? AnyView(RoundedRectangle(cornerRadius: 14).fill(Theme.beacon.opacity(0.16))) : nil)
                                 .overlay(alignment: .bottom) {
-                                    if detail.pendingInput == nil && item.id == items.last?.id { bottomTracker }
+                                    if detail.pendingInput == nil && item.id == items.last?.id { bottomTracker(item.id) }
                                 }
                         }
                     }
@@ -167,7 +169,7 @@ struct ThreadDetailView: View {
                             }
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                            .overlay(alignment: .bottom) { bottomTracker }
+                            .overlay(alignment: .bottom) { bottomTracker(Self.pendingID) }
                         }
                     }
                     actions(detail)
@@ -180,7 +182,7 @@ struct ThreadDetailView: View {
             // Follow the thread (a new message, or something waiting on you) only while you're at the
             // bottom; if you've scrolled up to read, stay put.
             .onChange(of: followKey) { old, _ in
-                guard atBottom || old == nil else { return }
+                guard visibleEnd != nil || old == nil else { return }
                 // Something waiting on you: show it from its title (with its buttons) rather than the very end.
                 withAnimation {
                     if detail?.pendingInput != nil { proxy.scrollTo(Self.pendingID, anchor: .top) }
@@ -201,10 +203,10 @@ struct ThreadDetailView: View {
 
     /// On the thread's last row: visible while you're at the bottom, and only then do new messages
     /// scroll the view. An overlay rather than a row of its own, which a watch list pads into a gap.
-    private var bottomTracker: some View {
+    private func bottomTracker(_ id: String) -> some View {
         Color.clear.frame(height: 1)
-            .onAppear { atBottom = true }
-            .onDisappear { atBottom = false }
+            .onAppear { visibleEnd = id }
+            .onDisappear { if visibleEnd == id { visibleEnd = nil } }
     }
 
     @ViewBuilder private func header(_ d: ThreadDetail) -> some View {
