@@ -672,6 +672,16 @@ async function doctor(): Promise<boolean> {
   if (config.push) {
     const problems = checkPushConfig(config.push);
     report(problems.length ? "fail" : "ok", "Apple push", problems.join("; ") || undefined);
+  } else if (relayURL(config)) {
+    // No key of your own: push goes through the relay, to watches that registered with it.
+    const watches = new PushRegistry(overwatchHome()).list().filter((r) => r.relayHandle).length;
+    report(
+      watches ? "ok" : "warn",
+      watches
+        ? `Apple push via the AgentOverwatch relay (${watches} watch${watches === 1 ? "" : "es"})`
+        : "Apple push via the AgentOverwatch relay, but no watch has registered yet",
+      "Open AgentOverwatch on your watch, so it registers for notifications.",
+    );
   } else {
     report(
       "warn",
