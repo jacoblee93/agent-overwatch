@@ -91,11 +91,16 @@ struct NewThreadView: View {
                     }
                     if selectedDirectoryIsGit {
                         Toggle(isOn: newBranchChoice) {
-                            Label("New branch", systemImage: "arrow.triangle.branch")
-                        }
-                        if newBranch, let reason = worktreeReason {
-                            Text(reason.note).font(.caption2).foregroundStyle(.secondary)
-                                .listRowBackground(Color.clear)
+                            Label {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("New branch")
+                                    if newBranch, let reason = worktreeReason {
+                                        Text(reason.note).font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
+                            } icon: {
+                                Image(systemName: "arrow.triangle.branch")
+                            }
                         }
                     }
                     settingPickers

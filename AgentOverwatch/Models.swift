@@ -319,8 +319,8 @@ enum WorktreeReason {
 
     var note: String {
         switch self {
-        case .linkedWork: "On for issue and PR work, so it gets its own branch."
-        case .busyCheckout: "On because another agent is working in this directory."
+        case .linkedWork: "For issue and PR work"
+        case .busyCheckout: "Another agent is busy here"
         }
     }
 }
