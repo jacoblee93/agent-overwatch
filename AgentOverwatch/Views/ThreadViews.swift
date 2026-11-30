@@ -136,6 +136,7 @@ struct ThreadDetailView: View {
                             TranscriptRow(item: item).id(item.id)
                                 .listRowBackground(item.kind == .user ? AnyView(RoundedRectangle(cornerRadius: 14).fill(Theme.beacon.opacity(0.16))) : nil)
                         }
+                        if detail.pendingInput == nil { bottomMarker }
                     }
                     // What it's waiting on goes after the latest message (where following the thread
                     // lands), not above the transcript, where appearing would push it down.
@@ -164,14 +165,9 @@ struct ThreadDetailView: View {
                             }
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                            bottomMarker
                         }
                     }
-                    // Visible while you're at the bottom: only then do new messages scroll the view.
-                    Color.clear.frame(height: 1)
-                        .listRowBackground(Color.clear)
-                        .id(Self.bottomID)
-                        .onAppear { atBottom = true }
-                        .onDisappear { atBottom = false }
                     actions(detail)
                 } else if let error {
                     Text(error).foregroundStyle(Theme.halt)
@@ -179,6 +175,8 @@ struct ThreadDetailView: View {
                     ProgressView()
                 }
             }
+            // Lets the 1-pt bottom marker stay 1 pt; rows with content are taller anyway.
+            .environment(\.defaultMinListRowHeight, 1)
             // Follow the thread (a new message, or something waiting on you) only while you're at the
             // bottom; if you've scrolled up to read, stay put.
             .onChange(of: followKey) { old, _ in
@@ -199,6 +197,18 @@ struct ThreadDetailView: View {
                 ? "Stops the agent and removes the thread and its worktree. Uncommitted or unmerged work is kept, and so is the branch."
                 : "Stops the agent and removes the thread. To keep it, mark it done instead.")
         }
+    }
+
+    /// The end of the thread, as the last row of its last section (its own section would add a
+    /// screenful of blank space on a watch). Visible while you're at the bottom: only then do new
+    /// messages scroll the view.
+    private var bottomMarker: some View {
+        Color.clear.frame(height: 1)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            .id(Self.bottomID)
+            .onAppear { atBottom = true }
+            .onDisappear { atBottom = false }
     }
 
     @ViewBuilder private func header(_ d: ThreadDetail) -> some View {
