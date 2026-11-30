@@ -114,7 +114,6 @@ struct ThreadDetailView: View {
     @State private var showThoughts = false
     /// Whether the end of the thread is on screen (then new messages scroll it into view).
     @State private var atBottom = true
-    private static let bottomID = "thread-bottom"
     private static let pendingID = "thread-pending"
 
     /// Changes when there's something new at the end: a message or tool call, or a pending input.
@@ -132,11 +131,14 @@ struct ThreadDetailView: View {
                 if let detail {
                     header(detail)
                     Section {
-                        ForEach(visibleItems(detail)) { item in
+                        let items = visibleItems(detail)
+                        ForEach(items) { item in
                             TranscriptRow(item: item).id(item.id)
                                 .listRowBackground(item.kind == .user ? AnyView(RoundedRectangle(cornerRadius: 14).fill(Theme.beacon.opacity(0.16))) : nil)
+                                .overlay(alignment: .bottom) {
+                                    if detail.pendingInput == nil && item.id == items.last?.id { bottomTracker }
+                                }
                         }
-                        if detail.pendingInput == nil { bottomMarker }
                     }
                     // What it's waiting on goes after the latest message (where following the thread
                     // lands), not above the transcript, where appearing would push it down.
@@ -165,7 +167,7 @@ struct ThreadDetailView: View {
                             }
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                            bottomMarker
+                            .overlay(alignment: .bottom) { bottomTracker }
                         }
                     }
                     actions(detail)
@@ -175,8 +177,6 @@ struct ThreadDetailView: View {
                     ProgressView()
                 }
             }
-            // Lets the 1-pt bottom marker stay 1 pt; rows with content are taller anyway.
-            .environment(\.defaultMinListRowHeight, 1)
             // Follow the thread (a new message, or something waiting on you) only while you're at the
             // bottom; if you've scrolled up to read, stay put.
             .onChange(of: followKey) { old, _ in
@@ -184,7 +184,7 @@ struct ThreadDetailView: View {
                 // Something waiting on you: show it from its title (with its buttons) rather than the very end.
                 withAnimation {
                     if detail?.pendingInput != nil { proxy.scrollTo(Self.pendingID, anchor: .top) }
-                    else { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+                    else if let detail, let last = visibleItems(detail).last { proxy.scrollTo(last.id, anchor: .bottom) }
                 }
             }
         }
@@ -199,14 +199,10 @@ struct ThreadDetailView: View {
         }
     }
 
-    /// The end of the thread, as the last row of its last section (its own section would add a
-    /// screenful of blank space on a watch). Visible while you're at the bottom: only then do new
-    /// messages scroll the view.
-    private var bottomMarker: some View {
+    /// On the thread's last row: visible while you're at the bottom, and only then do new messages
+    /// scroll the view. An overlay rather than a row of its own, which a watch list pads into a gap.
+    private var bottomTracker: some View {
         Color.clear.frame(height: 1)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
-            .id(Self.bottomID)
             .onAppear { atBottom = true }
             .onDisappear { atBottom = false }
     }
