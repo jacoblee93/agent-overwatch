@@ -305,7 +305,7 @@ extension Overview {
     }
 }
 
-/// The New thread "Worktree" choice, remembered per directory.
+/// The New thread "Use Worktree" choice, remembered per directory.
 enum WorktreeMode: String, CaseIterable, Identifiable {
     case auto, yes, no
 

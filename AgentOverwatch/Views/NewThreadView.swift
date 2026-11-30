@@ -21,7 +21,7 @@ struct NewThreadView: View {
     @State private var settingsError: String?
     /// Setting id → chosen value.
     @State private var chosen: [String: String] = [:]
-    /// Worktree: Auto, Yes or No, remembered per directory (see `Overview.startsInWorktree`).
+    /// Use Worktree: Auto, Yes or No, remembered per directory (see `Overview.startsInWorktree`).
     @State private var worktreeMode = WorktreeMode.auto
     /// Whether the seed's directory (e.g. the PR's repo) has been applied yet.
     @State private var seedDirectoryApplied = false
@@ -89,7 +89,7 @@ struct NewThreadView: View {
                         ForEach(overview.directories) { Text($0.name).tag(Optional($0.id)) }
                     }
                     if selectedDirectoryIsGit {
-                        Picker("Worktree", selection: worktreeChoice) {
+                        Picker("Use Worktree", selection: worktreeChoice) {
                             ForEach(WorktreeMode.allCases) { Text($0.label).tag($0) }
                         }
                     }
