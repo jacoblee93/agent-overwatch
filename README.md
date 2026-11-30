@@ -74,7 +74,7 @@ It checks that the bridge is running, that your public address reaches *this* br
 
 ## Get the app
 
-Buy it on the [App Store](https://apps.apple.com/app/id6839026976) (in review), or build it yourself from this repo. It's the same app with the same features either way, and the bridge above is free and set up the same way for both.
+Buy it on the [App Store](https://apps.apple.com/app/id6839026976) or build it yourself from this repo. It's the same app with the same features either way, and the bridge above is free and set up the same way for both.
 
 | | App Store | Build it yourself |
 | --- | --- | --- |
