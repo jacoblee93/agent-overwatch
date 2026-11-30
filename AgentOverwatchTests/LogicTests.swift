@@ -94,4 +94,15 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Pairing.pairingURL(from: "my-mac.tailnet.ts.net")?.absoluteString, "https://my-mac.tailnet.ts.net:8443")
         XCTAssertEqual(Pairing.pairingURL(from: "localhost")?.absoluteString, "https://localhost:7880")
     }
+
+    // MARK: Host problems
+
+    func testCancelledIsOnlyAProblemWhenTheDelegateRefusedTheHandshake() {
+        let cancelled = URLError(.cancelled)
+        XCTAssertNil(HostProblem.classify(cancelled, auth: .mtls))
+        XCTAssertNil(HostProblem.classify(CancellationError(), auth: .mtls))
+        XCTAssertEqual(HostProblem.classify(cancelled, auth: .mtls, rejection: .serverCertificate), .untrusted)
+        XCTAssertEqual(HostProblem.classify(cancelled, auth: .mtls, rejection: .missingIdentity), .missingCredentials)
+        XCTAssertEqual(HostProblem.classify(URLError(.notConnectedToInternet), auth: .mtls), .unreachable(offline: true))
+    }
 }

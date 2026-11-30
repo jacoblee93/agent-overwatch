@@ -21,15 +21,34 @@ func evaluate(_ trust: SecTrust, pinnedTo ca: SecCertificate) -> Bool {
     return SecTrustEvaluateWithError(trust, nil)
 }
 
+/// Why a pinned session cancelled a TLS challenge. A cancelled challenge reaches the caller
+/// as `URLError.cancelled`, the same as any other cancellation, so the delegate remembers.
+enum TLSRejection {
+    /// The server's certificate isn't from the bridge's CA.
+    case serverCertificate
+    /// The bridge asked for our client certificate and the Keychain didn't have it.
+    case missingIdentity
+}
+
 /// Normal operation for a paired host: pin the bridge's CA and present our
 /// client certificate when asked.
 final class PinnedTLSDelegate: NSObject, URLSessionDelegate {
     private let ca: SecCertificate
     private let identity: () -> SecIdentity?
+    private let lock = NSLock()
+    private var lastRejection: TLSRejection?
 
     init(ca: SecCertificate, identity: @escaping () -> SecIdentity?) {
         self.ca = ca
         self.identity = identity
+    }
+
+    /// The latest challenge this session cancelled, until a later handshake gets through.
+    var rejection: TLSRejection? { lock.withLock { lastRejection } }
+
+    private func reject(_ reason: TLSRejection) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        lock.withLock { lastRejection = reason }
+        return (.cancelAuthenticationChallenge, nil)
     }
 
     func urlSession(
@@ -39,11 +58,13 @@ final class PinnedTLSDelegate: NSObject, URLSessionDelegate {
         switch challenge.protectionSpace.authenticationMethod {
         case NSURLAuthenticationMethodServerTrust:
             guard let trust = challenge.protectionSpace.serverTrust, evaluate(trust, pinnedTo: ca) else {
-                return (.cancelAuthenticationChallenge, nil)
+                return reject(.serverCertificate)
             }
+            lock.withLock { if lastRejection == .serverCertificate { lastRejection = nil } }
             return (.useCredential, URLCredential(trust: trust))
         case NSURLAuthenticationMethodClientCertificate:
-            guard let identity = identity() else { return (.cancelAuthenticationChallenge, nil) }
+            guard let identity = identity() else { return reject(.missingIdentity) }
+            lock.withLock { if lastRejection == .missingIdentity { lastRejection = nil } }
             return (.useCredential, URLCredential(identity: identity, certificates: nil, persistence: .forSession))
         default:
             return (.performDefaultHandling, nil)

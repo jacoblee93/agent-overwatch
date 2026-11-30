@@ -120,6 +120,13 @@ final class AppModel {
         connections.dropIfDead(error, hostID: hostID)
     }
 
+    /// What's wrong with a host, judging by an error from one of its requests. Nil when the
+    /// request was only cancelled, which says nothing about the host.
+    func problem(for error: Error, hostID: UUID) -> HostProblem? {
+        guard let host = host(hostID) else { return nil }
+        return HostProblem.classify(error, auth: host.auth, rejection: connections.rejection(for: hostID))
+    }
+
     /// Hand the agent states to the complication, and the hosts' status to the iPhone app, when they change.
     func publishAgentSnapshot() {
         sharePairedMacs()
@@ -218,6 +225,8 @@ final class AppModel {
                     delay = min(delay * 2, 8)
                     continue
                 }
+                // Cancelled (the view or background task that asked went away): nothing to show.
+                if Task.isCancelled { return }
                 return record(error, for: hostID, showNow: true)
             }
         }
@@ -245,8 +254,9 @@ final class AppModel {
     }
 
     private func record(_ error: Error, for hostID: UUID, showNow: Bool = false) {
-        guard let host = host(hostID) else { return }
+        guard host(hostID) != nil else { return }
         dropConnectionIfDead(error, hostID: hostID)
+        guard let problem = problem(for: error, hostID: hostID) else { return }
         if Self.isNetworkFlake(error) {
             let failures = networkFailures[hostID, default: 0] + 1
             networkFailures[hostID] = failures
@@ -255,7 +265,7 @@ final class AppModel {
         }
         var state = states[hostID, default: HostState()]
         state.error = error.localizedDescription
-        state.problem = HostProblem.classify(error, auth: host.auth)
+        state.problem = problem
         state.reconnecting = false
         states[hostID] = state
         sharePairedMacs()

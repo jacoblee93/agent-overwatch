@@ -49,6 +49,16 @@ enum Pairing {
     /// How long to wait for the code to be typed on the host.
     static let waitLimit: TimeInterval = 5 * 60
 
+    /// Tries at reaching the pairing address (1 + 2 + 4 + 8 s apart, plus the timeouts).
+    private static let healthAttempts = 5
+
+    /// Errors worth asking again for: the watch's network was asleep, or the connection dropped.
+    private static func isNetworkError(_ error: Error) -> Bool {
+        guard let e = error as? URLError else { return false }
+        return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost,
+                .dnsLookupFailed, .secureConnectionFailed, .dataNotAllowed].contains(e.code)
+    }
+
     /// A fresh 12-digit code for the watch to show (typed into `overwatch pair` on the host).
     static func makeCode() -> String {
         var rng = SystemRandomNumberGenerator() // cryptographically secure on Apple platforms
@@ -111,11 +121,19 @@ enum Pairing {
             let session = URLSession(configuration: config, delegate: tls, delegateQueue: nil)
             defer { session.finishTasksAndInvalidate() }
 
-            // 1. Learn the certificate this connection presents.
-            do {
-                _ = try await session.data(from: pairURL.appending(path: "health"))
-            } catch {
-                throw PairingError.unreachable("\(error.localizedDescription) Check the address, and run `overwatch doctor` on the host.")
+            // 1. Learn the certificate this connection presents. A watch that just woke up often
+            //    reports itself offline for a few seconds, so network errors get a few tries.
+            var delay: TimeInterval = 1
+            for attempt in 1 ... healthAttempts {
+                do {
+                    _ = try await session.data(from: pairURL.appending(path: "health"))
+                    break
+                } catch where isNetworkError(error) && attempt < healthAttempts {
+                    try await Task.sleep(for: .seconds(delay))
+                    delay = min(delay * 2, 8)
+                } catch {
+                    throw PairingError.unreachable("\(error.localizedDescription) Check the address, and run `overwatch doctor` on the host.")
+                }
             }
             guard let fp = tls.fingerprints.first, tls.fingerprints.count == 1 else {
                 throw PairingError.tampered("no certificate seen")
@@ -138,10 +156,15 @@ enum Pairing {
             var status = 0
             while true {
                 try Task.checkCancellation()
-                let (d, response) = try await session.data(for: req)
-                data = d
-                status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard [202, 401, 410].contains(status) else { break }
+                do {
+                    let (d, response) = try await session.data(for: req)
+                    data = d
+                    status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                } catch where isNetworkError(error) && Date() < deadline {
+                    // Asking again is safe: the bridge only uses up the code when it answers 200.
+                    status = 0
+                }
+                guard [0, 202, 401, 410].contains(status) else { break }
                 guard Date() < deadline else {
                     throw PairingError.rejected("Timed out waiting for the code on the host. Tap Pair to try again.")
                 }

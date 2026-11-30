@@ -6,6 +6,12 @@ import Security
 @MainActor
 final class BridgeConnections {
     private var sessions: [UUID: URLSession] = [:]
+    private var delegates: [UUID: PinnedTLSDelegate] = [:]
+
+    /// Why this host's pinned session last refused a TLS handshake, if it did.
+    func rejection(for hostID: UUID) -> TLSRejection? {
+        delegates[hostID]?.rejection
+    }
 
     func client(for host: Host) -> BridgeClient? {
         guard let token = HostStore.token(for: host.id) else { return nil }
@@ -27,11 +33,13 @@ final class BridgeConnections {
               [.timedOut, .networkConnectionLost, .cannotConnectToHost, .secureConnectionFailed, .notConnectedToInternet].contains(e.code),
               let old = sessions.removeValue(forKey: hostID) else { return }
         old.finishTasksAndInvalidate()
+        delegates[hostID] = nil
     }
 
     /// Forget a host's session (it was removed or re-paired), cancelling what's in flight.
     func close(_ hostID: UUID) {
         sessions.removeValue(forKey: hostID)?.invalidateAndCancel()
+        delegates[hostID] = nil
     }
 
     private func mtlsSession(for host: Host) -> URLSession? {
@@ -41,6 +49,7 @@ final class BridgeConnections {
         let delegate = PinnedTLSDelegate(ca: ca) { DeviceIdentity.identity(for: id) }
         let session = URLSession(configuration: BridgeClient.configuration(), delegate: delegate, delegateQueue: nil)
         sessions[host.id] = session
+        delegates[host.id] = delegate
         return session
     }
 }

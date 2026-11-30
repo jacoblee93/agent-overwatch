@@ -247,8 +247,10 @@ struct NewThreadView: View {
         } catch {
             // Bridge-side validation errors (e.g. "prompt is required") read fine as-is;
             // connection/auth failures get the same fix-it card as the home screen.
-            if let auth = model.host(hostID)?.auth, case let problem = HostProblem.classify(error, auth: auth) {
+            if let problem = model.problem(for: error, hostID: hostID) {
                 if case let .other(message) = problem { self.error = message } else { startProblem = problem }
+            } else if model.host(hostID) != nil {
+                return // only cancelled (the screen went away)
             } else {
                 self.error = error.localizedDescription
             }

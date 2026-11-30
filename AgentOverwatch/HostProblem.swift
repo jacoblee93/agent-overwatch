@@ -14,7 +14,18 @@ enum HostProblem: Hashable {
     case unreachable(offline: Bool)
     case other(String)
 
-    static func classify(_ error: Error, auth: Host.Auth) -> HostProblem {
+    /// `rejection` is why the host's pinned session last refused a handshake, which is the only
+    /// way to tell a refused certificate from any other cancelled request. Returns nil for a plain
+    /// cancellation (a view went away, the app was suspended, a background task ran out of time).
+    static func classify(_ error: Error, auth: Host.Auth, rejection: TLSRejection? = nil) -> HostProblem? {
+        if let e = error as? URLError, e.code == .cancelled {
+            switch rejection {
+            case .serverCertificate: return auth == .mtls ? .untrusted : nil
+            case .missingIdentity: return .missingCredentials
+            case nil: return nil
+            }
+        }
+        if error is CancellationError { return nil }
         if let e = error as? BridgeError {
             switch e {
             case .revoked: return .revoked
@@ -27,9 +38,7 @@ enum HostProblem: Hashable {
             case .clientCertificateRejected, .clientCertificateRequired:
                 return .revoked
             case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate,
-                 .serverCertificateNotYetValid, .cancelled:
-                // Our pinning delegate cancels the challenge when the server's certificate
-                // isn't from the bridge's CA, which surfaces as `.cancelled`.
+                 .serverCertificateNotYetValid:
                 return auth == .mtls ? .untrusted : .other(e.localizedDescription)
             case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff:
                 return .unreachable(offline: true)
