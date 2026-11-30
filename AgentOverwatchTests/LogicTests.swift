@@ -124,22 +124,26 @@ final class LogicTests: XCTestCase {
         return try JSONDecoder().decode(Overview.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
-    func testNewBranchDefaultsOnForIssueWorkAndBusyCheckouts() throws {
-        UserDefaults.standard.removeObject(forKey: Overview.worktreeKey("project"))
+    func testWorktreeAutoIsOnForIssueWorkAndBusyCheckouts() throws {
         let quiet = try overview(gitThreads: ["awaiting_reply", "done"])
         let dir = quiet.directories[0]
-        XCTAssertFalse(quiet.startsInWorktree(dir, seeded: false))
-        XCTAssertTrue(quiet.startsInWorktree(dir, seeded: true))
-        XCTAssertEqual(quiet.worktreeReason(for: dir, seeded: true), .linkedWork)
+        XCTAssertFalse(quiet.startsInWorktree(dir, mode: .auto, seeded: false))
+        XCTAssertTrue(quiet.startsInWorktree(dir, mode: .auto, seeded: true))
+        XCTAssertTrue(quiet.startsInWorktree(dir, mode: .yes, seeded: false))
 
         let busy = try overview(gitThreads: ["working"])
-        XCTAssertTrue(busy.startsInWorktree(dir, seeded: false))
-        XCTAssertEqual(busy.worktreeReason(for: dir, seeded: false), .busyCheckout)
+        XCTAssertTrue(busy.startsInWorktree(dir, mode: .auto, seeded: false))
+        XCTAssertFalse(busy.startsInWorktree(dir, mode: .no, seeded: true))
 
-        // Your own choice for the directory still applies when nothing else does.
-        UserDefaults.standard.set(true, forKey: Overview.worktreeKey("project"))
-        defer { UserDefaults.standard.removeObject(forKey: Overview.worktreeKey("project")) }
-        XCTAssertTrue(quiet.startsInWorktree(dir, seeded: false))
-        XCTAssertNil(quiet.worktreeReason(for: dir, seeded: false))
+        // Not a git repo: never.
+        let plain = NamedRef(id: "project", name: "project", git: false)
+        XCTAssertFalse(busy.startsInWorktree(plain, mode: .yes, seeded: true))
+    }
+
+    func testWorktreeModeIsRememberedPerDirectory() {
+        defer { UserDefaults.standard.removeObject(forKey: "worktreeMode.test-dir") }
+        XCTAssertEqual(WorktreeMode.saved(for: "test-dir"), .auto)
+        WorktreeMode.no.save(for: "test-dir")
+        XCTAssertEqual(WorktreeMode.saved(for: "test-dir"), .no)
     }
 }

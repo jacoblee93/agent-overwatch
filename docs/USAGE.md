@@ -39,15 +39,15 @@ Each turn ends with a summary like "Edited 2 files (+12 −3) · ran 3 commands"
 
 ## New threads
 
-Dictate or type the prompt and tap **Start**. Under **Options**: the agent, directory, model, effort, mode and, in a git repo, **New branch**. Model, effort and mode come from the agent itself, and every pick is remembered for the next thread (and for "Ask Overwatch"). You can change them mid-thread too.
+Dictate or type the prompt and tap **Start**. Under **Options**: the agent, directory, model, effort, mode and, in a git repo, **Worktree**. Model, effort and mode come from the agent itself, and every pick is remembered for the next thread (and for "Ask Overwatch"). You can change them mid-thread too.
 
-**New branch** gives the thread its own branch (`overwatch/<words-from-the-prompt>-<id>`) in its own git worktree under `~/.agent-overwatch/worktrees/`, starting from the repo's current HEAD, so several agents can work in one repo at once. It starts on for threads from a Linear issue or a PR, and when another agent is already working in that directory; otherwise it's whatever you last chose there. A worktree starts from the last commit and has no installed dependencies or `.env`, so the agent may need to install them first. Deleting the thread removes the worktree only if nothing would be lost (no uncommitted changes, no unpushed or unmerged commits); otherwise it's kept with its branch, `overwatch worktrees` lists it, and `overwatch worktrees clean` removes it once you've merged or pushed the work.
+**Worktree** gives the thread its own branch (`overwatch/<words-from-the-prompt>-<id>`) in its own git worktree under `~/.agent-overwatch/worktrees/`, starting from the repo's current HEAD, so several agents can work in one repo at once. **Auto** (the default) uses one for threads from a Linear issue or a PR, and when another agent is already working in that directory's checkout; **Yes** and **No** override that. Your choice is remembered per directory. A worktree starts from the last commit and has no installed dependencies or `.env`, so the agent may need to install them first. Deleting the thread removes the worktree only if nothing would be lost (no uncommitted changes, no unpushed or unmerged commits); otherwise it's kept with its branch, `overwatch worktrees` lists it, and `overwatch worktrees clean` removes it once you've merged or pushed the work.
 
 ## Pull requests and Linear
 
 **Pull requests** lists your open PRs in the current project's repo, with CI status, the review decision, merge conflicts and unresolved comments. Open one for its checks, description, comments (including inline ones) and linked threads. **Start a thread** attaches the PR (the agent looks up the diff, comments and CI itself with `gh`): **Resolve comments**, **Review** (no code changes), **Babysit** (watch CI and reviews, fix and push until it's ready), or **Chat about it…**.
 
-**Linear** lists issues assigned to you that aren't done. **Start thread** offers **Work on it**, **Plan** (no code yet) or **Chat about it…**; the agent uses Linear's suggested branch name, and with **New branch** on, the worktree is created on it.
+**Linear** lists issues assigned to you that aren't done. **Start thread** offers **Work on it**, **Plan** (no code yet) or **Chat about it…**; the agent uses Linear's suggested branch name, and when it gets a worktree, the worktree is created on it.
 
 The **project** is the directory New thread starts in and Pull requests shows. Pick it at the top of Pull requests; starting a thread elsewhere switches it too.
 

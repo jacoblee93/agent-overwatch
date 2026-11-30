@@ -21,9 +21,8 @@ struct NewThreadView: View {
     @State private var settingsError: String?
     /// Setting id → chosen value.
     @State private var chosen: [String: String] = [:]
-    /// Run on its own branch in its own git worktree. Starts from `Overview.startsInWorktree`;
-    /// only a choice you make here is remembered for the directory.
-    @State private var newBranch = false
+    /// Worktree: Auto, Yes or No, remembered per directory (see `Overview.startsInWorktree`).
+    @State private var worktreeMode = WorktreeMode.auto
     /// Whether the seed's directory (e.g. the PR's repo) has been applied yet.
     @State private var seedDirectoryApplied = false
 
@@ -90,17 +89,8 @@ struct NewThreadView: View {
                         ForEach(overview.directories) { Text($0.name).tag(Optional($0.id)) }
                     }
                     if selectedDirectoryIsGit {
-                        Toggle(isOn: newBranchChoice) {
-                            Label {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text("New branch")
-                                    if newBranch, let reason = worktreeReason {
-                                        Text(reason.note).font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                }
-                            } icon: {
-                                Image(systemName: "arrow.triangle.branch")
-                            }
+                        Picker("Worktree", selection: worktreeChoice) {
+                            ForEach(WorktreeMode.allCases) { Text($0.label).tag($0) }
                         }
                     }
                     settingPickers
@@ -136,7 +126,7 @@ struct NewThreadView: View {
         .task(id: "\(hostID?.uuidString ?? "")/\(agentID ?? "")") { await loadSettings() }
         .onChange(of: directoryID, initial: true) { _, id in
             if let id { model.currentDirectoryID = id }
-            newBranch = selectedDirectory.flatMap { dir in overview?.startsInWorktree(dir, seeded: seed != nil) } ?? false
+            worktreeMode = id.map(WorktreeMode.saved) ?? .auto
         }
     }
 
@@ -146,21 +136,13 @@ struct NewThreadView: View {
 
     private var selectedDirectoryIsGit: Bool { selectedDirectory?.git == true }
 
-    /// Why New branch defaulted to on here, if it wasn't just your last choice.
-    private var worktreeReason: WorktreeReason? {
-        selectedDirectory.flatMap { overview?.worktreeReason(for: $0, seeded: seed != nil) }
-    }
-
-    /// The toggle: flipping it remembers your choice for the directory, except where it defaulted
-    /// on for a reason (issue or PR work, a busy checkout), which says nothing about next time.
-    private var newBranchChoice: Binding<Bool> {
+    /// Picking a mode remembers it for the directory.
+    private var worktreeChoice: Binding<WorktreeMode> {
         Binding(
-            get: { newBranch },
-            set: { on in
-                newBranch = on
-                if let directoryID, worktreeReason == nil {
-                    UserDefaults.standard.set(on, forKey: Overview.worktreeKey(directoryID))
-                }
+            get: { worktreeMode },
+            set: { mode in
+                worktreeMode = mode
+                if let directoryID { mode.save(for: directoryID) }
             })
     }
 
@@ -260,7 +242,8 @@ struct NewThreadView: View {
         startProblem = nil
         defer { busy = false }
         do {
-            let worktree = selectedDirectoryIsGit && newBranch
+            // Auto is decided now, so it sees whether another agent is busy here right now.
+            let worktree = selectedDirectory.map { overview?.startsInWorktree($0, mode: worktreeMode, seeded: seed != nil) == true } ?? false
             let thread = try await client.startThread(
                 agentId: agentID, directoryId: directoryID, prompt: seed?.prompt(instruction: instruction) ?? instruction, title: title,
                 branch: worktree ? seed?.branch : nil, settings: changedSettings, worktree: worktree)

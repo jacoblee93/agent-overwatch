@@ -293,35 +293,39 @@ extension Overview {
         threads.contains { $0.status.isBusy && $0.branch == nil && $0.directoryName == directory.name }
     }
 
-    /// Why a new thread here starts on its own branch unless you turn it off, or nil when it's
-    /// just what you last chose for this directory.
-    func worktreeReason(for directory: NamedRef, seeded: Bool) -> WorktreeReason? {
-        guard directory.git == true else { return nil }
-        if seeded { return .linkedWork }
-        if hasBusyAgent(in: directory) { return .busyCheckout }
-        return nil
-    }
-
-    /// New branch's starting value: on for Linear and PR work (it ends in a branch anyway) and
-    /// while another agent is busy in the same checkout; otherwise what you last chose there.
-    func startsInWorktree(_ directory: NamedRef, seeded: Bool) -> Bool {
+    /// Whether a new thread here gets its own git worktree (and branch). Auto: yes for Linear and
+    /// PR work (it ends in a branch anyway) and while another agent is busy in the same checkout.
+    func startsInWorktree(_ directory: NamedRef, mode: WorktreeMode, seeded: Bool) -> Bool {
         guard directory.git == true else { return false }
-        return worktreeReason(for: directory, seeded: seeded) != nil
-            || UserDefaults.standard.bool(forKey: Self.worktreeKey(directory.id))
+        switch mode {
+        case .yes: return true
+        case .no: return false
+        case .auto: return seeded || hasBusyAgent(in: directory)
+        }
     }
-
-    /// The New branch choice you last made by hand for a directory.
-    static func worktreeKey(_ directoryID: String) -> String { "worktree.\(directoryID)" }
 }
 
-enum WorktreeReason {
-    case linkedWork, busyCheckout
+/// The New thread "Worktree" choice, remembered per directory.
+enum WorktreeMode: String, CaseIterable, Identifiable {
+    case auto, yes, no
 
-    var note: String {
+    var id: String { rawValue }
+    var label: String {
         switch self {
-        case .linkedWork: "For issue and PR work"
-        case .busyCheckout: "Another agent is busy here"
+        case .auto: "Auto"
+        case .yes: "Yes"
+        case .no: "No"
         }
+    }
+
+    private static func key(_ directoryID: String) -> String { "worktreeMode.\(directoryID)" }
+
+    static func saved(for directoryID: String) -> WorktreeMode {
+        UserDefaults.standard.string(forKey: key(directoryID)).flatMap(WorktreeMode.init) ?? .auto
+    }
+
+    func save(for directoryID: String) {
+        UserDefaults.standard.set(rawValue, forKey: Self.key(directoryID))
     }
 }
 
@@ -450,7 +454,7 @@ struct NewThreadSeed: Hashable {
     /// What the agent gets after the instruction: which PR/issue, and where to find more.
     let context: String
     let actions: [Action]
-    /// A branch to put the work on when New branch is on (Linear's suggested branch).
+    /// A branch to put the work on when the thread gets a worktree (Linear's suggested branch).
     var branch: String?
     var directoryID: String?
     var hostID: UUID?
