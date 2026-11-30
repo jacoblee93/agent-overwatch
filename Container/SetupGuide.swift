@@ -118,8 +118,8 @@ enum SetupGuide {
                 "tailscale funnel --bg --tcp=443 tcp://localhost:7879",
                 "tailscale funnel --bg --tcp=8443 tcp://localhost:7880",
             ],
-            note: "The first time, Tailscale prints a link to turn on Funnel: open it, approve, and run the command again. If `tailscale` isn't found, it's at /Applications/Tailscale.app/Contents/MacOS/Tailscale.",
-            plainNote: "The first time, Tailscale prints a link to turn on Funnel: open it, approve, and run the command again. If `tailscale` isn't found, it's at /Applications/Tailscale.app/Contents/MacOS/Tailscale."
+            note: "Or skip these: `overwatch pair` offers to run them, and picks other ports if yours are taken. Already using port 443 for something else (`tailscale funnel status`)? Use `--tcp=10000` in the first one. The first time, Tailscale prints a link to turn on Funnel: open it, approve, and run the command again. If `tailscale` isn't found, it's at /Applications/Tailscale.app/Contents/MacOS/Tailscale.",
+            plainNote: "Or skip these: `overwatch pair` offers to run them, and picks other ports if yours are taken. Already using port 443 for something else (`tailscale funnel status`)? Use `--tcp=10000` in the first one. The first time, Tailscale prints a link to turn on Funnel: open it, approve, and run the command again. If `tailscale` isn't found, it's at /Applications/Tailscale.app/Contents/MacOS/Tailscale."
         ),
         Step(
             title: "Check it",

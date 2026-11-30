@@ -12,7 +12,7 @@ import { runBridge } from "./bridge.ts";
 import { type Config, configPath, loadConfig, overwatchHome, publicPairingURL, updateConfigFile } from "./config.ts";
 import { daemon, daemonStatus } from "./daemon.ts";
 import { DeviceRegistry } from "./devices.ts";
-import { findTailscale, funnelStatus, funnelURLs, pickFunnelPorts, tailscaleRunning } from "./tailscale.ts";
+import { FUNNEL_PORTS, findTailscale, funnelPortUse, funnelStatus, funnelURLs, pickFunnelPorts, tailscaleRunning } from "./tailscale.ts";
 import { agents } from "./agents.ts";
 import { GitHubSource } from "./github.ts";
 import { KEYCHAIN_ACCOUNT, KEYCHAIN_SERVICE, LinearSource, readLinearKey } from "./linear.ts";
@@ -385,15 +385,20 @@ async function pushCommand(sub: string): Promise<number> {
  */
 async function pairCommand(given: string | undefined): Promise<number> {
   const { config } = loadConfig();
-  if (!(await bridgeAnswers(config))) {
+  const health = await bridgeHealth(config);
+  if (!health) {
     console.log("The bridge isn't running. Start it first: overwatch daemon start (or overwatch start)\n");
     return 1;
   }
   let url = pairingURL(config);
-  // No public address yet: offer to set up Tailscale Funnel (not when the watch already gave us a code).
-  if (!url && !(given && given !== "--type")) {
+  // The watch needs both public addresses: pairing, and the API it uses from then on. Missing
+  // either (often the API, when another app already uses port 443), offer to set up Funnel
+  // (not when the watch already gave us a code: it's pairing with an address it was given).
+  if ((!url || !publicAPIURL(config)) && !(given && given !== "--type")) {
     if (!(await offerFunnel(config))) return 1;
     url = pairingURL(config);
+  } else if (url && !(await bridgeKnowsAPI(config, health.publicURL))) {
+    return 1;
   }
   const address = url ? pairingAddress(url) : undefined;
   console.log(`\n  Pair a watch with "${config.hostName}"\n`);
@@ -498,8 +503,14 @@ async function offerFunnel(config: Config): Promise<boolean> {
     return go;
   };
   try {
-    console.log("\n  Your watch reaches this Mac over the internet, so the bridge needs a public address.");
-    console.log("  The easy way is Tailscale Funnel (free). It passes the encrypted connection along without reading it.\n");
+    const funnel = funnelURLs(config.secure.port, config.secure.pairPort);
+    if (funnel.pair && !publicAPIURL(config, funnel)) {
+      console.log(`\n  Funnel forwards pairing (${funnel.pair}), but not the bridge's API (port ${config.secure.port}),`);
+      console.log("  so a watch could pair and then never reach the bridge.\n");
+    } else {
+      console.log("\n  Your watch reaches this Mac over the internet, so the bridge needs a public address.");
+      console.log("  The easy way is Tailscale Funnel (free). It passes the encrypted connection along without reading it.\n");
+    }
 
     const bin = findTailscale();
     if (!bin) {
@@ -515,18 +526,22 @@ async function offerFunnel(config: Config): Promise<boolean> {
       return await localOnly();
     }
 
-    const ports = pickFunnelPorts(funnelStatus(bin), config.secure.port, config.secure.pairPort);
+    const status = funnelStatus(bin);
+    const plan = pickFunnelPorts(status, config.secure.port, config.secure.pairPort);
     const valid = (n: number) => Number.isInteger(n) && n > 0 && n < 65536;
-    if (!ports || !valid(config.secure.port) || !valid(config.secure.pairPort)) {
-      console.log("  Funnel only allows public ports 443, 8443 and 10000, and two of them need to be free for the bridge.");
-      console.log(`  Free two of them (\`tailscale funnel status\`), or see ${REACHING_DOCS}\n`);
+    if (!plan || !valid(config.secure.port) || !valid(config.secure.pairPort)) {
+      console.log("  Funnel only allows public ports 443, 8443 and 10000, and the bridge needs two of them. In use:");
+      for (const p of FUNNEL_PORTS) console.log(`    ${p}: ${funnelPortUse(status, p) ?? "free"}`);
+      console.log(`\n  Free one (\`tailscale funnel --tcp=<port> off\`), or see ${REACHING_DOCS}\n`);
       return await localOnly();
     }
-    const commands = [
-      ["funnel", "--bg", `--tcp=${ports.api}`, `tcp://localhost:${config.secure.port}`],
-      ["funnel", "--bg", `--tcp=${ports.pair}`, `tcp://localhost:${config.secure.pairPort}`],
-    ];
-    console.log("  These forward the bridge's two ports with Funnel:\n");
+    const commands = plan.commands;
+    const busy = FUNNEL_PORTS.filter((p) => p !== plan.api && p !== plan.pair && funnelPortUse(status, p));
+    if (busy.length)
+      console.log(
+        `  Port ${busy.join(" and ")} is in use (${busy.map((p) => funnelPortUse(status, p)).join(", ")}), so the bridge uses others.`,
+      );
+    console.log(`  ${commands.length === 1 ? "This forwards the missing port" : "These forward the bridge's two ports"} with Funnel:\n`);
     for (const args of commands) console.log(`    tailscale ${args.join(" ")}`);
     console.log();
     if (!(await ask("  Run them now? [Y/n] ", true))) {
@@ -570,6 +585,23 @@ async function offerFunnel(config: Config): Promise<boolean> {
   }
 }
 
+/**
+ * The running bridge tells a pairing watch where its API is, and reads that from Funnel when it
+ * starts. Started before Funnel forwarded the API port, it doesn't know, and the watch would guess
+ * wrong. Restarts the daemon to fix that; returns whether pairing can go on.
+ */
+async function bridgeKnowsAPI(config: Config, running: string | null | undefined): Promise<boolean> {
+  const api = publicAPIURL(config);
+  if (!api || running === undefined || api === running) return true;
+  console.log(`\n  The bridge started before ${api} forwarded to it, so it doesn't know that address yet.`);
+  if (await daemonServes(config)) {
+    console.log("  Restarting the bridge so it uses it…");
+    return (await daemon("restart", config)) === 0;
+  }
+  console.log("  Restart the bridge (Ctrl-C `overwatch start`, then start it again), and run `overwatch pair` again.\n");
+  return false;
+}
+
 /** Whether the launchd daemon is the bridge for this config (and not, say, `overwatch start` in a terminal). */
 async function daemonServes(config: Config): Promise<boolean> {
   if (process.platform !== "darwin") return false;
@@ -591,12 +623,22 @@ function pairingURL(config: Config): string | undefined {
   return publicPairingURL(config, funnelURLs(config.secure.port, config.secure.pairPort).pair);
 }
 
-async function bridgeAnswers(config: Config) {
+/** The running bridge's /api/health, or undefined if it isn't answering. */
+/** `publicURL` is undefined for a bridge from before 0.1.5, which doesn't say. */
+async function bridgeHealth(config: Config): Promise<{ publicURL?: string | null } | undefined> {
   try {
-    return (await fetch(`http://${config.listen.hostname}:${config.listen.port}/api/health`, { signal: AbortSignal.timeout(2000) })).ok;
+    const r = await fetch(`http://${config.listen.hostname}:${config.listen.port}/api/health`, { signal: AbortSignal.timeout(2000) });
+    if (!r.ok) return undefined;
+    const body = (await r.json()) as { publicURL?: string | null };
+    return { publicURL: body.publicURL };
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/** The public mTLS address watches should use: the configured one, else what Funnel forwards to the API port. */
+function publicAPIURL(config: Config, funnel = funnelURLs(config.secure.port, config.secure.pairPort)): string | undefined {
+  return config.secure.publicURL ?? funnel.api;
 }
 
 // ---- doctor ------------------------------------------------------------------
@@ -744,12 +786,27 @@ async function doctor(): Promise<boolean> {
   if (!localUp) {
     report("warn", "Skipped the public URL checks because the bridge isn't running");
   } else if (!config.secure.publicURL) {
+    // A watch can't use the bridge without a public API address, even if pairing is public.
+    const status = funnelStatus();
+    const plan = pickFunnelPorts(status, config.secure.port, config.secure.pairPort);
+    const steps = plan?.commands.length
+      ? `Run \`overwatch pair\`, which sets up Tailscale Funnel, or yourself:\n${plan.commands.map((c) => `tailscale ${c.join(" ")}`).join("\n")}\noverwatch daemon restart`
+      : "Run `overwatch pair`, which sets up Tailscale Funnel.";
     report(
-      "warn",
-      "No public URL: set up Tailscale Funnel, or set secure.publicURL (needed to reach the bridge away from this machine)",
-      'Set "secure": { "publicURL": "https://<your-public-name>" } in the config.\nSee README → "Make it reachable".',
+      "fail",
+      funnel.pair
+        ? `Funnel forwards pairing (${funnel.pair}) but not the bridge's API (port ${config.secure.port}), so watches can pair but not connect`
+        : "No public URL, so your watch can't reach the bridge",
+      `${steps}\nNot using Tailscale? Set "secure": { "publicURL": "https://<your-public-name>" } in the config.`,
     );
   } else {
+    const running = (await bridgeHealth(config))?.publicURL;
+    if (running !== undefined && running !== config.secure.publicURL)
+      report(
+        "fail",
+        `The running bridge doesn't know its public URL ${config.secure.publicURL} (it started before that was set up)`,
+        "overwatch daemon restart\nThen pair any watch you paired since: overwatch pair",
+      );
     const api = new URL(config.secure.publicURL);
     const pair = new URL(publicPairingURL(config, funnel.pair)!);
     const checks = [

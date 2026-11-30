@@ -53,7 +53,9 @@ tailscale funnel --bg --tcp=443  tcp://localhost:7879
 tailscale funnel --bg --tcp=8443 tcp://localhost:7880
 ```
 
-- Funnel only allows public ports **443, 8443 and 10000**; use any two (e.g. `--tcp=10000` for the API if something else has 443). The bridge reads `tailscale funnel status`, so it finds them on its own, and `overwatch pair` puts the pairing port in the QR code when it isn't 8443.
+- Funnel only allows public ports **443, 8443 and 10000**; use any two (e.g. `--tcp=10000` for the API if something else, like `tailscale serve`, has 443). The bridge reads `tailscale funnel status` when it starts, so it finds them on its own: run `overwatch daemon restart` after changing them. `overwatch pair` puts the pairing port in the QR code when it isn't 8443.
+- Easier: `overwatch pair` checks both ports are forwarded, and offers to forward whichever is missing on a free port.
+- Both must be forwarded: with only pairing public, a watch pairs and then can't connect. `overwatch doctor` checks this.
 - `--bg` makes it permanent, as long as Tailscale runs: turn on **Launch at login** in Tailscale's settings (`overwatch doctor` warns if it's off).
 - Funnel must be allowed for the machine in your tailnet policy.
 

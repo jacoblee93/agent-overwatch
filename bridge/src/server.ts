@@ -109,7 +109,8 @@ export function createHandler(deps: ServerDeps) {
     const method = req.method;
 
     if (pathname === "/api/health" && method === "GET") {
-      return json({ ok: true, name: "agent-overwatch", host: config.hostName });
+      // publicURL: where this running bridge tells watches to reach it (read from Funnel at startup).
+      return json({ ok: true, name: "agent-overwatch", host: config.hostName, publicURL: config.secure?.publicURL ?? null });
     }
 
     // Everything below requires the bearer token.

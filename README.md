@@ -62,7 +62,7 @@ tailscale funnel --bg --tcp=443 tcp://localhost:7879
 tailscale funnel --bg --tcp=8443 tcp://localhost:7880
 ```
 
-Or skip these: once Tailscale is installed and signed in, `overwatch pair` offers to run them for you. Funnel only allows ports 443, 8443 and 10000; use any two, and the bridge finds them. Not using Tailscale? See [docs/SETUP.md](docs/SETUP.md#reaching-the-bridge).
+Or skip these: once Tailscale is installed and signed in, `overwatch pair` offers to run them for you, on ports that are free. Funnel only allows ports 443, 8443 and 10000; use any two, and the bridge finds them. If something else already has 443 (say, `tailscale serve` for another app), use `--tcp=10000` for the first command. Not using Tailscale? See [docs/SETUP.md](docs/SETUP.md#reaching-the-bridge).
 
 **4. Check it.**
 
