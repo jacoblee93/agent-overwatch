@@ -30,9 +30,9 @@ export interface Worktree {
 /** A branch name we'll pass to git (also checked with `git check-ref-format`). */
 const BRANCH_RE = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock$)[A-Za-z0-9._/-]{1,100}(?<![/.])$/;
 
-export function git(args: string[], cwd: string): Promise<{ ok: boolean; out: string }> {
+export function git(args: string[], cwd: string, timeout = 60_000): Promise<{ ok: boolean; out: string }> {
   return new Promise((resolve) =>
-    execFile("git", args, { cwd, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) =>
+    execFile("git", args, { cwd, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) =>
       resolve({ ok: !err, out: (err ? `${stderr || stdout || err.message}` : stdout).trim() }),
     ),
   );
@@ -82,38 +82,81 @@ export function slugFor(prompt: string): string {
   return `${words || "thread"}-${randomBytes(2).toString("hex")}`;
 }
 
+/** A worktree to make: everything decided up front (quick), so the slow checkout can run in the background. */
+export interface WorktreePlan {
+  worktree: Worktree;
+  /** The directory the agent runs in: the configured directory's subdirectory of the worktree. */
+  cwd: string;
+  /** Make the branch from this commit (a new branch), instead of checking out an existing one. */
+  from?: string;
+}
+
+/** The worktree (if any) that has `branch` checked out. */
+async function checkedOutAt(repo: string, branch: string): Promise<string | undefined> {
+  const r = await git(["worktree", "list", "--porcelain"], repo);
+  if (!r.ok) return undefined;
+  let path: string | undefined;
+  for (const line of r.out.split("\n")) {
+    if (line.startsWith("worktree ")) path = line.slice("worktree ".length);
+    else if (line === `branch refs/heads/${branch}`) return path;
+  }
+  return undefined;
+}
+
 /**
- * Create a worktree on a new branch from the repo's current HEAD (named after the prompt, or
- * `branchName`, e.g. a Linear issue's suggested branch; an existing branch of that name is
- * checked out instead). Returns the worktree and the directory the agent should run in (the
- * same subdirectory of the repo the configured directory points at).
+ * Decide the worktree for a thread: a new branch from the repo's current HEAD (named after the
+ * prompt), or `branchName` (e.g. a Linear issue's suggested branch; an existing branch of that name
+ * is checked out). Git allows a branch in only one worktree, so when `branchName` is already checked
+ * out somewhere (often the main checkout), the thread gets `<branchName>-<hex>` started from it.
+ * Fast; `createWorktree` does the checkout.
  */
-export async function createWorktree(dir: string, prompt: string, branchName?: string): Promise<{ worktree: Worktree; cwd: string }> {
+export async function planWorktree(dir: string, prompt: string, branchName?: string): Promise<WorktreePlan> {
   const repo = await repoRoot(dir);
   if (!repo) throw new Error(`${dir} isn't in a git repository`);
   const slug = slugFor(branchName ?? prompt);
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) throw new Error("couldn't make a branch name");
   let branch = `overwatch/${slug}`;
-  let existingBranch = false;
+  let from: string | undefined = "HEAD";
   if (branchName) {
     if (!BRANCH_RE.test(branchName) || !(await git(["check-ref-format", "--branch", branchName], repo)).ok)
       throw new Error(`"${branchName}" isn't a usable branch name`);
     branch = branchName;
-    existingBranch = (await git(["rev-parse", "--verify", "--quiet", `refs/heads/${branchName}`], repo)).ok;
+    const exists = (await git(["rev-parse", "--verify", "--quiet", `refs/heads/${branchName}`], repo)).ok;
+    if (exists && (await checkedOutAt(repo, branchName))) {
+      branch = `${branchName.slice(0, 94)}-${slug.slice(-4)}`;
+      from = `refs/heads/${branchName}`;
+    } else if (exists) from = undefined;
   }
   const repoDir = join(
     worktreeRoot(),
     `${basename(repo).replace(/[^A-Za-z0-9._-]/g, "_")}-${createHash("sha256").update(repo).digest("hex").slice(0, 6)}`,
   );
-  mkdirSync(repoDir, { recursive: true, mode: 0o700 });
   const path = join(repoDir, slug);
-  const r = await git(existingBranch ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, "HEAD"], repo);
-  if (!r.ok) throw new Error(`git worktree add failed: ${r.out}`);
   const sub = relative(repo, dir);
   return {
-    worktree: { repo, path, branch, ...(existingBranch ? { existingBranch } : {}) },
+    worktree: { repo, path, branch, ...(from ? {} : { existingBranch: true }) },
     cwd: sub && !sub.startsWith("..") ? join(path, sub) : path,
+    ...(from ? { from } : {}),
   };
+}
+
+/** Big repos can take a while to check out (tens of seconds for ~50k files). */
+const CHECKOUT_TIMEOUT_MS = 10 * 60_000;
+
+/** Check out the planned worktree. On failure nothing is left behind (not even the new branch). */
+export async function createWorktree(plan: WorktreePlan): Promise<void> {
+  const { repo, path, branch } = plan.worktree;
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const r = await git(
+    plan.from ? ["worktree", "add", "-b", branch, path, plan.from] : ["worktree", "add", path, branch],
+    repo,
+    CHECKOUT_TIMEOUT_MS,
+  );
+  if (r.ok) return;
+  // A failed or killed `worktree add` removes its directory but keeps a branch it made.
+  await git(["worktree", "prune"], repo);
+  if (plan.from) await git(["branch", "-D", branch], repo); // new and empty: it points at `from`
+  throw new Error(`git worktree add failed: ${r.out}`);
 }
 
 /** Uncommitted files, and commits on the branch that no other branch or remote has. */
@@ -121,9 +164,11 @@ export async function worktreeStatus(wt: Worktree): Promise<{ dirty: number; uni
   if (!existsSync(wt.path)) return { dirty: 0, unique: 0, missing: true };
   const status = await git(["status", "--porcelain"], wt.path);
   const dirty = status.ok ? status.out.split("\n").filter(Boolean).length : 1;
-  const refs = await git(["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"], wt.repo);
-  const others = refs.ok ? refs.out.split("\n").filter((r) => r && r !== `refs/heads/${wt.branch}`) : [];
-  const count = await git(["rev-list", "--count", `refs/heads/${wt.branch}`, "--not", ...others], wt.repo);
+  // Every other branch and remote branch, without listing them as arguments (big repos have tens of thousands).
+  const count = await git(
+    ["rev-list", "--count", `refs/heads/${wt.branch}`, "--not", `--exclude=${wt.branch}`, "--branches", "--remotes"],
+    wt.repo,
+  );
   const unique = count.ok ? Number(count.out) || 0 : 1;
   return { dirty, unique, missing: false };
 }

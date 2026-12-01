@@ -20,7 +20,7 @@ import { describeQuestions } from "./questions.ts";
 import { ThreadStore } from "./thread-store.ts";
 import * as transcript from "./transcript.ts";
 import { clip, type HasTranscript, MAX_TRANSCRIPT_ITEMS, type ThreadLink } from "./transcript.ts";
-import { createWorktree, removeWorktree, type Worktree } from "./worktrees.ts";
+import { createWorktree, planWorktree, removeWorktree, type Worktree, type WorktreePlan } from "./worktrees.ts";
 
 export type { ThreadSetting } from "./acp-session.ts";
 export { toSettings } from "./acp-session.ts";
@@ -227,16 +227,15 @@ export class SessionManager {
     // A short title (e.g. "PR #42 · add dark mode") when the prompt opens with boilerplate context.
     const title = clip((opts.title?.trim() || text).replace(/\s+/g, " "), 60);
 
-    // "New branch": its own worktree, so parallel agents in one repo don't collide.
-    let worktree: Worktree | undefined;
-    let cwd = ws.path;
+    // Use Worktree: its own worktree, so parallel agents in one repo don't collide. The quick checks
+    // answer now; the checkout (tens of seconds in a big repo) runs in the background.
+    let plan: WorktreePlan | undefined;
     if (opts.worktree) {
       try {
-        ({ worktree, cwd } = await createWorktree(ws.path, opts.title?.trim() || text, opts.branch?.trim() || undefined));
+        plan = await planWorktree(ws.path, opts.title?.trim() || text, opts.branch?.trim() || undefined);
       } catch (e) {
         throw new HttpError(400, `couldn't create a branch: ${(e as Error).message}`);
       }
-      this.log(`worktree ${worktree.path} on ${worktree.branch}`);
     }
 
     const now = Date.now();
@@ -246,8 +245,8 @@ export class SessionManager {
       agentName: agent.name,
       directoryId: ws.id,
       directoryName: ws.name,
-      cwd,
-      worktree,
+      cwd: plan?.cwd ?? ws.path,
+      worktree: plan?.worktree,
       title,
       status: "starting",
       createdAt: now,
@@ -262,6 +261,8 @@ export class SessionManager {
     // Connect + prompt in the background; the watch shouldn't wait on model latency.
     void (async () => {
       try {
+        if (plan) await this.checkOut(t, plan);
+        if (t.status === "closed" || this.threads.get(t.id) !== t) return;
         const session = await this.connect(t, agent);
         await this.applyWanted(t, session, settings);
         this.runPrompt(t, text);
@@ -682,7 +683,29 @@ export class SessionManager {
     this.store.saveAgentDefaults(Object.fromEntries(this.agentDefaults));
   }
 
+  /** Checkouts still running, by thread id (cleanup waits for them). */
+  private checkouts = new Map<string, Promise<void>>();
+
+  private async checkOut(t: ThreadRecord, plan: WorktreePlan) {
+    const started = Date.now();
+    const done = createWorktree(plan);
+    this.checkouts.set(
+      t.id,
+      done.catch(() => {}),
+    );
+    try {
+      await done;
+      this.log(`worktree ${plan.worktree.path} on ${plan.worktree.branch} (${Date.now() - started}ms)`);
+    } catch (e) {
+      t.worktree = undefined; // nothing was left behind
+      throw new Error(`couldn't create a branch: ${(e as Error).message}`);
+    } finally {
+      this.checkouts.delete(t.id);
+    }
+  }
+
   private async cleanUpWorktree(t: ThreadRecord): Promise<string | undefined> {
+    await this.checkouts.get(t.id);
     if (!t.worktree) return undefined;
     const wt = t.worktree;
     t.worktree = undefined;

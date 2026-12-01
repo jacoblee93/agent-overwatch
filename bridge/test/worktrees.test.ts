@@ -148,6 +148,21 @@ describe("worktree per thread", () => {
     await call(`/api/threads/${t2.id}/close`, {});
     expect(g(["branch", "--list", "jacob/eng-8-existing"])).toContain("jacob/eng-8-existing");
 
+    // A branch already checked out (here, main in the repo itself): a new branch from it instead.
+    const { id: id3 } = await (
+      await call("/api/threads", { agentId: "mock", directoryId: "app", prompt: "no-permission", worktree: true, branch: "main" })
+    ).json();
+    let t3: any;
+    for (let i = 0; i < 100 && t3?.status !== "awaiting_reply"; i++) {
+      t3 = await (await call(`/api/threads/${id3}`)).json();
+      await sleep(50);
+    }
+    expect(/^main-[0-9a-f]{4}$/.test(t3.branch)).toBe(true);
+    expect(g(["branch", "--show-current"], t3.cwd)).toBe(t3.branch);
+    expect(g(["rev-parse", "HEAD"], t3.cwd)).toBe(g(["rev-parse", "main"]));
+    await call(`/api/threads/${id3}/close`, {});
+    expect(g(["branch", "--list", t3.branch])).toBe("");
+
     for (const bad of ["-rf", "a..b", "x.lock", "../up", "a b"]) {
       const r = await call("/api/threads", { agentId: "mock", directoryId: "app", prompt: "hi", worktree: true, branch: bad });
       expect(r.status).toBe(400);
