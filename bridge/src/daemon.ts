@@ -43,6 +43,7 @@ function plist(): string {
     "OVERWATCH_PAIR_PORT",
     "OVERWATCH_HOSTNAME",
     "OVERWATCH_SECURE_HOSTNAME",
+    "OVERWATCH_LOG_REQUESTS",
   ]) {
     if (process.env[k]) env[k] = process.env[k]!;
   }

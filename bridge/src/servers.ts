@@ -101,11 +101,26 @@ export async function startServers(o: {
   });
   // Rejected handshakes (no client certificate, or one from another CA). Logged,
   // rate-limited, so `overwatch start` output shows why a device can't connect.
+  // How long the connection lasted and how much the client sent tell a watch that gave up
+  // (a timeout on a slow network) from one that refused the bridge (milliseconds).
+  const connectedAt = new WeakMap<object, number>();
+  secure.on("connection", (socket: object) => connectedAt.set(socket, Date.now()));
   let lastTlsLog = 0;
+  let suppressed = 0;
   secure.on("tlsClientError", (err: Error & { code?: string }, socket: TLSSocket) => {
-    if (Date.now() - lastTlsLog < 10_000) return;
+    if (Date.now() - lastTlsLog < 10_000) return void suppressed++;
     lastTlsLog = Date.now();
-    log(`mTLS handshake rejected from ${socket.remoteAddress ?? "?"}: ${err.code ?? ""} ${err.message}`.trim());
+    const raw = (socket as TLSSocket & { _parent?: object })._parent ?? socket;
+    const started = connectedAt.get(raw) ?? connectedAt.get(socket);
+    const detail = [
+      started === undefined ? "" : `after ${Date.now() - started}ms`,
+      `${socket.bytesRead} bytes in`,
+      suppressed ? `${suppressed} more since last line` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+    suppressed = 0;
+    log(`mTLS handshake rejected from ${socket.remoteAddress ?? "?"} (${detail}): ${err.code ?? ""} ${err.message}`.trim());
   });
 
   const pairing = https.createServer(pairingTls(), nodeListener(createPairingHandler({ config, pki, devices, log }), log));
