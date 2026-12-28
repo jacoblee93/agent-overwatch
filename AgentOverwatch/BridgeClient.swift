@@ -60,9 +60,10 @@ struct BridgeClient {
         try await get("api/threads/\(id)", query: [URLQueryItem(name: "limit", value: String(limit))])
     }
 
-    /// Threads the host's agents have from elsewhere. The bridge starts every agent to ask, so this can take a while.
-    func outsideThreads() async throws -> OutsideThreads {
-        try await get("api/sessions", timeout: 45)
+    /// An agent's threads from elsewhere. The bridge starts the agent to ask, so this can take a few seconds.
+    func outsideThreads(agentId: String) async throws -> [OutsideThread] {
+        let r: OutsideThreads = try await get("api/agents/\(agentId)/sessions", timeout: 45)
+        return r.sessions
     }
 
     /// Load one of those to read; it becomes one of your threads when you reply.

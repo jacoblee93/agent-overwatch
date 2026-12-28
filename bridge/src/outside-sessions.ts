@@ -25,52 +25,49 @@ export interface OutsideSession {
   updatedAt: number;
 }
 
-interface Listing {
-  sessions: OutsideSession[];
-  failed: string[];
-}
-
 const MAX_PER_AGENT = 25;
-/** Asking starts every agent, so going back and forth on the watch reuses the last answer. */
+/** Asking starts the agent, so going back and forth on the watch reuses the last answer. */
 const CACHE_MS = 30_000;
 
 export class OutsideSessions {
   private readonly config: Config;
   private readonly log: (msg: string) => void;
-  private latest: { at: number; listing: Promise<Listing> } | undefined;
+  /** Each agent's latest answer (or the one on its way, which later callers share). */
+  private latest = new Map<string, { at: number; sessions: Promise<OutsideSession[]> }>();
 
   constructor(config: Config, log: (msg: string) => void) {
     this.config = config;
     this.log = log;
   }
 
-  list(): Promise<Listing> {
-    if (!this.latest || Date.now() - this.latest.at > CACHE_MS) {
-      const latest = { at: Date.now(), listing: this.ask() };
-      // Fresh for a while after it arrives, not after it was asked for (agents can take seconds).
-      void latest.listing.then(() => (latest.at = Date.now()));
-      this.latest = latest;
-    }
-    return this.latest.listing;
+  /** One agent's sessions the watch may see, newest first. Fails if the agent can't be asked. */
+  list(agent: AgentConfig): Promise<OutsideSession[]> {
+    const known = this.latest.get(agent.id);
+    if (known && Date.now() - known.at < CACHE_MS) return known.sessions;
+    const asked = { at: Date.now(), sessions: this.ask(agent) };
+    this.latest.set(agent.id, asked);
+    asked.sessions.then(
+      () => (asked.at = Date.now()), // fresh for a while after it arrives, not after it was asked for
+      () => this.latest.get(agent.id) === asked && this.latest.delete(agent.id), // a failure isn't an answer: ask again next time
+    );
+    return asked.sessions;
   }
 
-  private async ask(): Promise<Listing> {
-    const failed: string[] = [];
+  /**
+   * One the watch was offered. An older answer will do (you may read the list for a while before
+   * tapping), as long as its directory is still allowed.
+   */
+  async find(agent: AgentConfig, sessionId: string): Promise<OutsideSession | undefined> {
+    const match = (all: OutsideSession[] | undefined) =>
+      all?.find((s) => s.sessionId === sessionId && this.config.directories.some((d) => d.id === s.directoryId));
+    return match(await this.latest.get(agent.id)?.sessions) ?? match(await this.list(agent));
+  }
+
+  private async ask(agent: AgentConfig): Promise<OutsideSession[]> {
     const start = this.config.directories[0]?.path;
-    if (!start) return { sessions: [], failed };
-    const perAgent = await Promise.all(
-      this.config.agents.map(async (agent) => {
-        try {
-          const found = (await AgentSession.list(agent, start, this.log)).flatMap((s) => this.allowed(agent, s) ?? []);
-          return found.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_PER_AGENT);
-        } catch (e) {
-          this.log(`[${agent.id}:list] couldn't list its threads: ${(e as Error).message}`);
-          failed.push(agent.name);
-          return [];
-        }
-      }),
-    );
-    return { sessions: perAgent.flat().sort((a, b) => b.updatedAt - a.updatedAt), failed };
+    if (!start) return [];
+    const found = (await AgentSession.list(agent, start, this.log)).flatMap((s) => this.allowed(agent, s) ?? []);
+    return found.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_PER_AGENT);
   }
 
   private allowed(agent: AgentConfig, s: SessionInfo): OutsideSession | undefined {

@@ -292,25 +292,30 @@ export class SessionManager {
   }
 
   /**
-   * Agents' sessions started outside the bridge (Robin's app, Claude Code in a terminal), newest
-   * first. Starts each agent to ask, so only on demand. `failed`: agents that couldn't be asked.
+   * An agent's sessions started outside the bridge (Robin's app, Claude Code in a terminal),
+   * newest first. Starts the agent to ask, so only on demand.
    */
-  async outsideSessions() {
-    const { sessions, failed } = await this.outside.list();
-    return {
-      sessions: sessions
-        .filter((s) => !this.attachedTo(s))
-        .map((s) => ({
-          sessionId: s.sessionId,
-          agentId: s.agent.id,
-          agentName: s.agent.name,
-          agentKind: agentKind(s.agent),
-          title: s.title,
-          directoryName: s.directoryName,
-          updatedAt: s.updatedAt,
-        })),
-      failed,
-    };
+  async outsideSessions(agentId: string) {
+    const agent = this.config.agents.find((a) => a.id === agentId);
+    if (!agent) throw new HttpError(404, `unknown agent "${agentId}"`);
+    let found: OutsideSession[];
+    try {
+      found = await this.outside.list(agent);
+    } catch (e) {
+      this.log(`[${agent.id}:list] couldn't list its threads: ${(e as Error).message}`);
+      throw new HttpError(502, `couldn't ask ${agent.name} for its threads`);
+    }
+    return found
+      .filter((s) => !this.attachedTo(s))
+      .map((s) => ({
+        sessionId: s.sessionId,
+        agentId: s.agent.id,
+        agentName: s.agent.name,
+        agentKind: agentKind(s.agent),
+        title: s.title,
+        directoryName: s.directoryName,
+        updatedAt: s.updatedAt,
+      }));
   }
 
   /**
@@ -320,7 +325,8 @@ export class SessionManager {
    */
   async openOutside(agentId: string, sessionId: string): Promise<ThreadSummary> {
     // Only what the list offers: that's where the allowed directories are enforced.
-    const s = (await this.outside.list()).sessions.find((x) => x.agent.id === agentId && x.sessionId === sessionId);
+    const agent = this.config.agents.find((a) => a.id === agentId);
+    const s = agent && (await this.outside.find(agent, sessionId).catch(() => undefined));
     if (!s) throw new HttpError(404, "that thread isn't available anymore; refresh the list");
     const attached = this.attachedTo(s);
     if (attached) return this.summarize(attached);

@@ -3,11 +3,25 @@ import WatchKit
 
 struct ThreadListView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("showOutsideThreads") private var showOutside = false
-    @State private var outside: [(host: Host, thread: OutsideThread)] = []
-    @State private var loadingOutside = false
-    /// Hosts or agents that couldn't be asked, and why.
-    @State private var outsideProblems: [String] = []
+    @State private var shown = OutsideAgents()
+    /// What each agent answered (by `OutsideSource.id`): its threads from elsewhere, or why not.
+    @State private var answers: [String: Result<[OutsideThread], OutsideProblem>] = [:]
+    @State private var askedFor: OutsideAgents?
+
+    private struct OutsideProblem: Error { let message: String }
+
+    /// An agent on a host that can be asked for its threads.
+    private struct OutsideSource: Identifiable {
+        let host: Host
+        let agent: NamedRef
+        var id: String { "\(host.id)/\(agent.id)" }
+    }
+
+    private var sources: [OutsideSource] {
+        model.hosts.flatMap { host in (model.overview(for: host.id)?.startableAgents ?? []).map { OutsideSource(host: host, agent: $0) } }
+    }
+
+    private var shownSources: [OutsideSource] { sources.filter { shown[$0.host.id, $0.agent.id] } }
 
     var body: some View {
         let rows = model.allThreads
@@ -56,57 +70,94 @@ struct ThreadListView: View {
             await model.refreshAll()
             await loadOutside()
         }
-        .task(id: showOutside) { await loadOutside() }
+        .task(id: shown) {
+            // Right away when the screen opens; after a toggle, once you've stopped flipping them.
+            if askedFor != nil, askedFor != shown {
+                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            }
+            askedFor = shown
+            await loadOutside()
+        }
     }
 
-    /// Threads started outside AgentOverwatch, when you've asked to see them. Off by default:
-    /// listing them starts every agent on the host.
+    /// Threads started outside AgentOverwatch, for the agents you've turned on.
     @ViewBuilder private var outsideSection: some View {
-        Section {
-            Toggle("Show threads from elsewhere", isOn: $showOutside).font(.footnote)
-            if showOutside {
-                ForEach(outside, id: \.thread.id) { row in
-                    NavigationLink(value: Route.outsideThread(hostID: row.host.id, row.thread)) {
-                        OutsideThreadRow(thread: row.thread, hostName: model.hosts.count > 1 ? row.host.name : nil)
+        let sources = sources
+        if !sources.isEmpty {
+            Section {
+                ForEach(sources) { source in
+                    Toggle(isOn: Binding(
+                        get: { shown[source.host.id, source.agent.id] },
+                        set: { shown[source.host.id, source.agent.id] = $0 }
+                    )) {
+                        HStack(spacing: 6) {
+                            AgentIcon(kind: source.agent.kind ?? .other, name: source.agent.name)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(source.agent.name)
+                                if model.hosts.count > 1 {
+                                    Text(source.host.name).font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                     }
                 }
-                if loadingOutside && outside.isEmpty {
-                    HStack {
-                        ProgressView().frame(width: 20)
-                        Text("Asking your agents…").font(.footnote).foregroundStyle(.secondary)
-                    }
-                } else if outside.isEmpty && outsideProblems.isEmpty {
-                    Text("None in the directories you allow.").font(.footnote).foregroundStyle(.secondary)
-                }
-                ForEach(outsideProblems, id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary) }
+            } header: {
+                Text("From elsewhere")
+            } footer: {
+                if shownSources.isEmpty { Text("Show threads you started in an agent's own app, a terminal or an editor.") }
             }
-        } footer: {
-            if !showOutside { Text("Ones you started in an agent's own app, a terminal or an editor.") }
+            if !shownSources.isEmpty { Section { outsideRows } }
         }
     }
 
-    private func loadOutside() async {
-        guard showOutside else { return }
-        loadingOutside = true
-        defer { loadingOutside = false }
-        var found: [(host: Host, thread: OutsideThread)] = []
-        var problems: [String] = []
-        for host in model.hosts {
-            guard let client = model.client(for: host.id) else { continue }
-            do {
-                let r = try await client.outsideThreads()
-                found += r.sessions.map { (host, $0) }
-                problems += r.failed.map { "Couldn't ask \($0)." }
-            } catch BridgeError.http(404, _) {
-                problems.append("The bridge on \(host.name) is too old for this. Update it (see the README).")
-            } catch {
-                if Task.isCancelled { return } // you left, or turned it off
-                model.dropConnectionIfDead(error, hostID: host.id)
-                problems.append("\(host.name): \(error.localizedDescription)")
+    @ViewBuilder private var outsideRows: some View {
+        let shownSources = shownSources
+        let threads = shownSources
+            .flatMap { s in ((try? answers[s.id]?.get()) ?? []).map { (host: s.host, thread: $0) } }
+            .sorted { $0.thread.updatedAt > $1.thread.updatedAt }
+        let waiting = shownSources.filter { answers[$0.id] == nil }
+        // Above the threads that have arrived, so you can see more are coming.
+        if !waiting.isEmpty {
+            HStack {
+                ProgressView().frame(width: 20)
+                Text("Asking \(waiting.map(\.agent.name).joined(separator: ", "))…").font(.footnote).foregroundStyle(.secondary)
             }
         }
-        outside = found.sorted { $0.thread.updatedAt > $1.thread.updatedAt }
-        outsideProblems = problems
+        ForEach(shownSources) { source in
+            if case let .failure(problem) = answers[source.id] {
+                Text(problem.message).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        ForEach(threads, id: \.thread.id) { row in
+            NavigationLink(value: Route.outsideThread(hostID: row.host.id, row.thread)) {
+                OutsideThreadRow(thread: row.thread, hostName: model.hosts.count > 1 ? row.host.name : nil)
+            }
+        }
+        if threads.isEmpty && waiting.isEmpty && shownSources.contains(where: { (try? answers[$0.id]?.get()) != nil }) {
+            Text("None in the directories you allow.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Ask every agent that's on, side by side, showing each one's threads as they arrive.
+    private func loadOutside() async {
+        await withTaskGroup(of: Void.self) { group in
+            for source in shownSources { group.addTask { await load(source) } }
+        }
+    }
+
+    private func load(_ source: OutsideSource) async {
+        guard let client = model.client(for: source.host.id) else { return }
+        do {
+            answers[source.id] = .success(try await client.outsideThreads(agentId: source.agent.id))
+        } catch BridgeError.http(404, _) {
+            answers[source.id] = .failure(OutsideProblem(message: "The bridge on \(source.host.name) is too old for this. Update it (see the README)."))
+        } catch {
+            if Task.isCancelled { return } // you left, or flipped a toggle: the bridge keeps the answer for the next ask
+            model.dropConnectionIfDead(error, hostID: source.host.id)
+            // Keep showing what it said before, if anything.
+            if case .success = answers[source.id] { return }
+            answers[source.id] = .failure(OutsideProblem(message: "\(source.agent.name): \(error.localizedDescription)"))
+        }
     }
 
     private func link(_ row: (host: Host, thread: ThreadSummary)) -> some View {

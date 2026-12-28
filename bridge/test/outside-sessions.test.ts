@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -27,13 +27,24 @@ const listed = [
   { sessionId: "gone", cwd: join(project, "deleted"), title: "Directory is gone", updatedAt: at(5) },
 ];
 const mock = { command: process.execPath, args: [join(import.meta.dirname, "../src/mock-agent.ts")] };
+/** Notes each start of the agent, then runs it. */
+const counted = [
+  "--import",
+  `data:text/javascript,import{appendFileSync}from"node:fs";appendFileSync(${encodeURIComponent(JSON.stringify(join(home, "started-cloud")))},"x")`,
+  ...mock.args,
+];
 const config = {
   hostName: "t",
   token: TOKEN,
   agents: [
-    { id: "cloud", name: "Cloud", ...mock, env: { MOCK_LOAD_SESSION: "1", MOCK_SESSIONS: JSON.stringify(listed) } },
+    { id: "cloud", name: "Cloud", ...mock, args: counted, env: { MOCK_LOAD_SESSION: "1", MOCK_SESSIONS: JSON.stringify(listed) } },
     { id: "plain", name: "Can't list", ...mock },
-    { id: "broken", name: "Broken", command: process.execPath, args: ["-e", "process.exit(1)"] },
+    {
+      id: "broken",
+      name: "Broken",
+      command: process.execPath,
+      args: ["-e", `fs.appendFileSync(${JSON.stringify(join(home, "started-broken"))}, "x"); process.exit(1)`],
+    },
   ],
   directories: [{ id: "project", name: "project", path: project }],
 } as unknown as Config;
@@ -49,7 +60,7 @@ const call = (path: string, body?: unknown, token = TOKEN) =>
     }),
   );
 const get = async (path: string): Promise<any> => (await call(path)).json();
-const ids = async () => (await get("/api/sessions")).sessions.map((s: any) => s.sessionId);
+const ids = async () => (await get("/api/agents/cloud/sessions")).sessions.map((s: any) => s.sessionId);
 
 after(() => {
   sessions.shutdown();
@@ -58,14 +69,30 @@ after(() => {
 
 describe("threads started outside the bridge", () => {
   test("lists every page, newest first, only from allowed directories", async () => {
-    expect((await call("/api/sessions", undefined, "wrong")).status).toBe(401);
-    const { sessions: found, failed } = await get("/api/sessions");
+    expect((await call("/api/agents/cloud/sessions", undefined, "wrong")).status).toBe(401);
+    const { sessions: found } = await get("/api/agents/cloud/sessions");
     expect(found.map((s: any) => [s.sessionId, s.directoryName, s.agentId])).toEqual([
       ["remote", "Cloud", "cloud"],
       ["in-app", "project", "cloud"],
     ]);
     expect(found[0].updatedAt).toBe(Date.parse(at(3)));
-    expect(failed).toEqual(["Broken"]);
+    expect(await get("/api/agents/plain/sessions")).toEqual({ sessions: [] });
+    expect((await call("/api/agents/nope/sessions")).status).toBe(404);
+  });
+
+  test("asks an agent once for quick repeats, and only that agent; a failure is asked again", async () => {
+    const starts = (id: string) => (existsSync(join(home, id)) ? readFileSync(join(home, id), "utf8").length : 0);
+    const before = starts("started-cloud");
+    await Promise.all([1, 2, 3].map(() => call("/api/agents/cloud/sessions")));
+    expect(before).toBeGreaterThan(0);
+    expect(starts("started-cloud")).toBe(before); // still fresh from the last test
+    expect(starts("started-broken")).toBe(0);
+    for (const n of [1, 2]) {
+      const res = await Promise.all([call("/api/agents/broken/sessions"), call("/api/agents/broken/sessions")]);
+      expect(res.map((r) => r.status)).toEqual([502, 502]);
+      expect((await res[0]!.json()).error).toBe("couldn't ask Broken for its threads");
+      expect(starts("started-broken")).toBe(n);
+    }
   });
 
   test("won't open one that isn't offered", async () => {

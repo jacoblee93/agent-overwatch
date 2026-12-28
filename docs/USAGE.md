@@ -37,7 +37,7 @@ Each turn ends with a summary like "Edited 2 files (+12 −3) · ran 3 commands"
 
 **Interrupted threads.** Threads survive the bridge restarting and the watch losing its connection. A thread waiting on you stays **Your turn**: replying restarts its agent and resumes the session. One cut off mid-turn shows as **Interrupted**, with a **Resume** button. While a host is unreachable, the watch shows its last known state and how old it is.
 
-**Threads from elsewhere.** Turn on **Show threads from elsewhere** at the bottom of **All threads** to also list threads you started in an agent's own app, a terminal or an editor, for agents that can list and resume them (Claude Code and Robin can). Only ones in directories you've added show up, plus those of agents that work remotely; the latest 25 per agent. Opening one shows its history without changing anything; it joins your threads, with notifications, once you reply. The watch can't tell whether it's still running somewhere else, so wait for it to finish there before replying.
+**Threads from elsewhere.** At the bottom of **All threads**, under **From elsewhere**, turn on an agent to also list threads you started in an agent's own app, a terminal or an editor, for agents that can list and resume them (Claude Code and Robin can). Only ones in directories you've added show up, plus those of agents that work remotely; the latest 25 per agent. Opening one shows its history without changing anything; it joins your threads, with notifications, once you reply. The watch can't tell whether it's still running somewhere else, so wait for it to finish there before replying.
 
 ## New threads
 

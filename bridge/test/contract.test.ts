@@ -108,7 +108,10 @@ describe("contract", () => {
       agents: [{ ...config.agents[0]!, env: { MOCK_LOAD_SESSION: "1", MOCK_SESSIONS: JSON.stringify(listed) } }],
     };
     const outside = new SessionManager(cloud, new ChangeFeed(), () => {}, null);
-    contract("outside-threads.json", normalize({ list: await outside.outsideSessions(), opened: await outside.openOutside("mock", "s1") }));
+    contract(
+      "outside-threads.json",
+      normalize({ list: { sessions: await outside.outsideSessions("mock") }, opened: await outside.openOutside("mock", "s1") }),
+    );
     outside.shutdown();
   });
 

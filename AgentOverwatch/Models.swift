@@ -124,8 +124,23 @@ struct OutsideThread: Codable, Hashable, Identifiable {
 
 struct OutsideThreads: Codable {
     let sessions: [OutsideThread]
-    /// Names of agents that couldn't be asked.
-    let failed: [String]
+}
+
+/// The agents whose threads from elsewhere you've asked to see. One by one, since listing them
+/// starts the agent on the host.
+struct OutsideAgents: Equatable {
+    private static let key = "outsideAgents"
+    private var ids = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? [])
+
+    private static func id(_ hostID: UUID, _ agentID: String) -> String { "\(hostID)/\(agentID)" }
+
+    subscript(hostID: UUID, agentID: String) -> Bool {
+        get { ids.contains(Self.id(hostID, agentID)) }
+        set {
+            if newValue { ids.insert(Self.id(hostID, agentID)) } else { ids.remove(Self.id(hostID, agentID)) }
+            UserDefaults.standard.set(ids.sorted(), forKey: Self.key)
+        }
+    }
 }
 
 /// A thread's pending approval or question, by id.
