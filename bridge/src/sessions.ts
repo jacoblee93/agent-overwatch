@@ -17,6 +17,7 @@ import { HttpError } from "./errors.ts";
 import type { ChangeFeed } from "./events.ts";
 import { type PendingInput, PendingInputs, type PendingKind } from "./pending.ts";
 import { describeQuestions } from "./questions.ts";
+import { type OutsideSession, OutsideSessions } from "./outside-sessions.ts";
 import { ThreadStore } from "./thread-store.ts";
 import * as transcript from "./transcript.ts";
 import { clip, type HasTranscript, MAX_TRANSCRIPT_ITEMS, type ThreadLink } from "./transcript.ts";
@@ -37,6 +38,11 @@ export type ThreadStatus =
   | "error"
   /** You marked it done: off the inbox and the agent ring; replying picks it back up. */
   | "done"
+  /**
+   * Started outside the bridge, and you're only reading it. Not saved, and not one of your
+   * threads (list, inbox, ring) until you reply.
+   */
+  | "opened"
   | "closed";
 
 /** A thread as it's saved (threads.json). */
@@ -98,6 +104,13 @@ export interface NeedsInputEvent {
 const DAY_MS = 86_400_000;
 const isBusy = (s: ThreadStatus) => s === "working" || s === "starting" || s === "needs_input";
 
+/** The messages, tool calls and plans among an agent's updates. */
+function applyToTranscript(t: HasTranscript, u: AgentUpdate) {
+  if (u.kind === "text") transcript.appendChunk(t, u.role, u.text);
+  else if (u.kind === "tool") transcript.upsertTool(t, u.call);
+  else if (u.kind === "plan") transcript.setPlan(t, u.entries);
+}
+
 export class SessionManager {
   private threads = new Map<string, ThreadRecord>();
   private live = new Map<string, AgentSession>();
@@ -109,10 +122,14 @@ export class SessionManager {
   private agentDefaults = new Map<string, ThreadSetting[]>();
   private probes = new Map<string, Promise<ThreadSetting[]>>();
 
+  /** When you last opened each session from elsewhere, to forget the ones you only read. */
+  private openedAt = new Map<string, number>();
+
   private readonly config: Config;
   private readonly feed: ChangeFeed;
   private readonly log: (msg: string) => void;
   private readonly store: ThreadStore;
+  private readonly outside: OutsideSessions;
 
   constructor(
     config: Config,
@@ -124,6 +141,7 @@ export class SessionManager {
     this.feed = feed;
     this.log = log;
     this.store = new ThreadStore(persistPath, log);
+    this.outside = new OutsideSessions(config, log);
     this.restore();
     for (const [id, settings] of Object.entries(this.store.loadAgentDefaults())) this.agentDefaults.set(id, settings);
     this.prune();
@@ -138,7 +156,7 @@ export class SessionManager {
 
   listThreads(): ThreadSummary[] {
     return [...this.threads.values()]
-      .filter((t) => t.status !== "closed")
+      .filter((t) => t.status !== "closed" && t.status !== "opened")
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map((t) => this.summarize(t));
   }
@@ -174,7 +192,7 @@ export class SessionManager {
    */
   threadsLinkedTo(kind: ThreadLink["kind"], id: string, pr?: { branch: string }): string[] {
     return [...this.threads.values()]
-      .filter((t) => t.status !== "closed")
+      .filter((t) => t.status !== "closed" && t.status !== "opened")
       .filter((t) => t.links?.some((l) => l.kind === kind && l.id === id) || (pr && t.worktree?.branch === pr.branch))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map((t) => t.id);
@@ -271,6 +289,88 @@ export class SessionManager {
       }
     })();
     return this.summarize(t);
+  }
+
+  /**
+   * Agents' sessions started outside the bridge (Robin's app, Claude Code in a terminal), newest
+   * first. Starts each agent to ask, so only on demand. `failed`: agents that couldn't be asked.
+   */
+  async outsideSessions() {
+    const { sessions, failed } = await this.outside.list();
+    return {
+      sessions: sessions
+        .filter((s) => !this.attachedTo(s))
+        .map((s) => ({
+          sessionId: s.sessionId,
+          agentId: s.agent.id,
+          agentName: s.agent.name,
+          agentKind: agentKind(s.agent),
+          title: s.title,
+          directoryName: s.directoryName,
+          updatedAt: s.updatedAt,
+        })),
+      failed,
+    };
+  }
+
+  /**
+   * Read a session started outside the bridge: loads its history and stops the agent again.
+   * It becomes one of your threads when you reply. Opening it again reloads it, since it may
+   * have moved on meanwhile.
+   */
+  async openOutside(agentId: string, sessionId: string): Promise<ThreadSummary> {
+    // Only what the list offers: that's where the allowed directories are enforced.
+    const s = (await this.outside.list()).sessions.find((x) => x.agent.id === agentId && x.sessionId === sessionId);
+    if (!s) throw new HttpError(404, "that thread isn't available anymore; refresh the list");
+    const attached = this.attachedTo(s);
+    if (attached) return this.summarize(attached);
+
+    const before = [...this.threads.values()].find((t) => t.status === "opened" && t.agentId === agentId && t.acpSessionId === sessionId);
+    const t: ThreadRecord = {
+      id: before?.id ?? randomUUID(),
+      agentId: s.agent.id,
+      agentName: s.agent.name,
+      directoryId: s.directoryId,
+      directoryName: s.directoryName,
+      cwd: s.cwd,
+      title: s.title,
+      status: "opened",
+      createdAt: s.updatedAt,
+      updatedAt: s.updatedAt,
+      acpSessionId: sessionId,
+      supportsLoad: true,
+      transcript: [],
+    };
+    // Reading must never answer anything on your behalf: whatever it asks stays unanswered.
+    const never = () => new Promise<never>(() => {});
+    try {
+      const session = await AgentSession.open({
+        ...this.openOptions(t, s.agent),
+        systemPrompt: undefined,
+        handlers: { update: () => {}, approval: never, question: never, closed: () => {} },
+        resume: sessionId,
+        onReplay: (u) => applyToTranscript(t, u),
+      });
+      t.settings = session.settings;
+      session.close("read its history");
+    } catch (e) {
+      throw new HttpError(502, `couldn't open it in ${s.agent.name}: ${(e as Error).message}`);
+    }
+    // You may have replied to it while it was loading.
+    const now = this.attachedTo(s);
+    if (now) return this.summarize(now);
+    if (before) this.teardown(before.id);
+    this.collectLinks(t, transcript.plainText(t));
+    this.threads.set(t.id, t);
+    this.openedAt.set(t.id, Date.now());
+    return this.summarize(t);
+  }
+
+  /** The thread of yours that a session belongs to, if any. */
+  private attachedTo(s: OutsideSession): ThreadRecord | undefined {
+    return [...this.threads.values()].find(
+      (t) => t.agentId === s.agent.id && t.acpSessionId === s.sessionId && t.status !== "opened" && t.status !== "closed",
+    );
   }
 
   async sendPrompt(threadId: string, text: string) {
@@ -388,6 +488,13 @@ export class SessionManager {
 
   /** Housekeeping: drop done and errored threads that have been idle past the retention window. */
   prune(now = Date.now()) {
+    for (const [id, at] of this.openedAt) {
+      if (now - at < DAY_MS) continue;
+      this.openedAt.delete(id);
+      if (this.threads.get(id)?.status !== "opened") continue;
+      this.teardown(id);
+      this.threads.delete(id);
+    }
     const days = this.config.housekeeping?.doneRetentionDays ?? 7;
     if (!(days > 0)) return 0;
     let removed = 0;
@@ -533,13 +640,11 @@ export class SessionManager {
   private applyUpdate(t: ThreadRecord, u: AgentUpdate) {
     switch (u.kind) {
       case "text":
-        transcript.appendChunk(t, u.role, u.text);
+      case "plan":
+        applyToTranscript(t, u);
         break;
       case "tool":
         this.noteTool(t, u.call);
-        break;
-      case "plan":
-        transcript.setPlan(t, u.entries);
         break;
       case "settings":
         t.settings = u.settings;
@@ -636,7 +741,7 @@ export class SessionManager {
     this.pending.cancelThread(t.id);
     // Waiting on you with a resumable session: nothing's lost, the next reply restarts the agent.
     if (t.status === "awaiting_reply" && t.supportsLoad && t.acpSessionId) return;
-    if (t.status === "closed" || t.status === "error" || t.status === "done") return;
+    if (t.status === "opened" || t.status === "closed" || t.status === "error" || t.status === "done") return;
     t.status = t.supportsLoad ? "disconnected" : "error";
     if (!t.supportsLoad) t.error = reason;
     transcript.push(t, {
@@ -727,6 +832,7 @@ export class SessionManager {
 
   private canReply(t: ThreadRecord) {
     if (t.status === "awaiting_reply") return true;
+    if (t.status === "opened") return true;
     if (t.status === "done" && (this.live.has(t.id) || (t.supportsLoad && t.acpSessionId))) return true;
     if ((t.status === "disconnected" || t.status === "error") && t.supportsLoad && t.acpSessionId) return true;
     return false;

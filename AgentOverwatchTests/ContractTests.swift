@@ -52,6 +52,15 @@ final class ContractTests: XCTestCase {
         XCTAssertFalse(thread.transcript.contains { $0.kind == .unknown })
     }
 
+    func testOutsideThreadsDecode() throws {
+        struct Fixture: Decodable { let list: OutsideThreads; let opened: ThreadSummary }
+        let f = try JSONDecoder().decode(Fixture.self, from: fixture("outside-threads.json"))
+        XCTAssertEqual(f.list.sessions.map(\.title), ["Triage the backlog"])
+        XCTAssertEqual(f.opened.status, .opened)
+        XCTAssertFalse(f.opened.status.canMarkDone)
+        XCTAssertFalse(f.opened.status.isBusy)
+    }
+
     /// The bridge's pushes use the categories and keys Notifier registers and reads.
     func testPushPayloadsMatchNotifier() throws {
         let push = try json("push.json")

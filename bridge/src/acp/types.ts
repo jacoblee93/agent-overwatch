@@ -115,10 +115,20 @@ export interface InitializeResult {
     loadSession?: boolean;
     promptCapabilities?: { image?: boolean; audio?: boolean; embeddedContext?: boolean };
     /** Present when session/new and session/load accept a `systemPrompt` (appended by default). */
-    sessionCapabilities?: { systemPrompt?: unknown };
+    sessionCapabilities?: { systemPrompt?: unknown; /** Present when session/list works. */ list?: unknown };
   };
   agentInfo?: { name: string; title?: string; version?: string };
   authMethods?: Array<{ id: string; name: string; description?: string }>;
+}
+
+/** One session from session/list, wherever it was started. */
+export interface SessionInfo {
+  sessionId: string;
+  cwd: string;
+  title?: string | null;
+  /** ISO 8601 */
+  updatedAt?: string | null;
+  archived?: boolean;
 }
 
 export interface SessionConfigSelectOption {

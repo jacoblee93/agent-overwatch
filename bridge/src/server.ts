@@ -214,6 +214,13 @@ export function createHandler(deps: ServerDeps) {
       return json({ settings: await sessions.agentSettings(agentSettings[1]!) });
     }
 
+    // Threads started outside the bridge, and opening one to read or reply to.
+    if (pathname === "/api/sessions" && method === "GET") return json(await sessions.outsideSessions());
+    if (pathname === "/api/sessions/open" && method === "POST") {
+      const body = await readBody(req);
+      return json(await sessions.openOutside(str(body, "agentId", { required: true })!, str(body, "sessionId", { required: true })!));
+    }
+
     const threadMatch = /^\/api\/threads\/([0-9a-f-]{36})(?:\/(prompt|cancel|close|settings|done))?$/.exec(pathname);
     if (threadMatch) {
       const [, id, action] = threadMatch as unknown as [string, string, string | undefined];

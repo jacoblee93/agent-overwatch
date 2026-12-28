@@ -41,7 +41,7 @@ export class ThreadStore {
     const source = threads ?? this.pending;
     if (!this.path || !source) return;
     const keep = [...source()]
-      .filter((t) => t.status !== "closed")
+      .filter((t) => t.status !== "closed" && t.status !== "opened")
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, MAX_THREADS_PERSISTED);
     this.write(this.path, keep, "threads");

@@ -19,7 +19,10 @@ enum ThreadStatus: String, Codable {
     case starting, working
     case needsInput = "needs_input"
     case awaitingReply = "awaiting_reply"
-    case disconnected, error, done, closed, unknown
+    case disconnected, error, done
+    /// Started outside the bridge, and only read so far: it becomes one of your threads when you reply.
+    case opened
+    case closed, unknown
 
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -35,6 +38,7 @@ enum ThreadStatus: String, Codable {
         case .disconnected: "Interrupted"
         case .error: "Error"
         case .done: "Done"
+        case .opened: "From elsewhere"
         case .closed: "Closed"
         case .unknown: "Unknown"
         }
@@ -48,6 +52,7 @@ enum ThreadStatus: String, Codable {
         case .disconnected: "bolt.horizontal.circle"
         case .error: "xmark.octagon.fill"
         case .done: "checkmark.circle"
+        case .opened: "arrow.down.left.circle"
         case .closed, .unknown: "circle"
         }
     }
@@ -55,7 +60,7 @@ enum ThreadStatus: String, Codable {
     var isBusy: Bool { self == .starting || self == .working || self == .needsInput }
 
     /// Threads you can still resolve with "Mark done".
-    var canMarkDone: Bool { self != .done && self != .closed && self != .starting && self != .unknown }
+    var canMarkDone: Bool { ![.done, .opened, .closed, .starting, .unknown].contains(self) }
 }
 
 /// What kind of agent runs a thread (from the bridge, by its command); shown as an icon.
@@ -100,6 +105,27 @@ struct ThreadSummary: Codable, Hashable, Identifiable {
 
     var updatedDate: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
     var statusLabel: String { status == .needsInput && pendingInput?.kind == .question ? "Has a question" : status.label }
+}
+
+/// A thread an agent has that wasn't started through the bridge: from Robin's own app, Claude Code
+/// in a terminal, an editor…
+struct OutsideThread: Codable, Hashable, Identifiable {
+    let sessionId: String
+    let agentId: String
+    let agentName: String
+    let agentKind: AgentKind
+    let title: String
+    let directoryName: String
+    let updatedAt: Double
+
+    var id: String { "\(agentId)/\(sessionId)" }
+    var updatedDate: Date { Date(timeIntervalSince1970: updatedAt / 1000) }
+}
+
+struct OutsideThreads: Codable {
+    let sessions: [OutsideThread]
+    /// Names of agents that couldn't be asked.
+    let failed: [String]
 }
 
 /// A thread's pending approval or question, by id.
@@ -528,6 +554,7 @@ enum InboxItem: Identifiable, Hashable {
 enum Route: Hashable {
     case thread(hostID: UUID, threadID: String)
     case input(hostID: UUID, PendingInput)
+    case outsideThread(hostID: UUID, OutsideThread)
     case threads
     case newThread
     case newThreadSeeded(NewThreadSeed)

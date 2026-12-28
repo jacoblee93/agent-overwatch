@@ -84,6 +84,7 @@ struct RouteView: View {
         switch route {
         case let .thread(hostID, threadID): ThreadDetailView(hostID: hostID, threadID: threadID)
         case let .input(hostID, request): PendingInputView(hostID: hostID, request: request)
+        case let .outsideThread(hostID, thread): OutsideThreadView(hostID: hostID, thread: thread)
         case .threads: ThreadListView()
         case .newThread: NewThreadView()
         case let .newThreadSeeded(seed): NewThreadView(seed: seed)

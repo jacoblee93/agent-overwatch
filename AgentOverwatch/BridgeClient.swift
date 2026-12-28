@@ -60,6 +60,16 @@ struct BridgeClient {
         try await get("api/threads/\(id)", query: [URLQueryItem(name: "limit", value: String(limit))])
     }
 
+    /// Threads the host's agents have from elsewhere. The bridge starts every agent to ask, so this can take a while.
+    func outsideThreads() async throws -> OutsideThreads {
+        try await get("api/sessions", timeout: 45)
+    }
+
+    /// Load one of those to read; it becomes one of your threads when you reply.
+    func openOutside(_ thread: OutsideThread) async throws -> ThreadSummary {
+        try await post("api/sessions/open", ["agentId": thread.agentId, "sessionId": thread.sessionId], timeout: 60)
+    }
+
     /// `settings`: setting id → value, only for values that differ from the agent's defaults.
     /// `worktree`: run it on its own branch in its own git worktree.
     func startThread(agentId: String, directoryId: String, prompt: String, title: String? = nil, branch: String? = nil, settings: [String: String] = [:], worktree: Bool = false) async throws -> ThreadSummary {
@@ -85,7 +95,8 @@ struct BridgeClient {
 
     @discardableResult
     func sendPrompt(threadId: String, text: String) async throws -> ThreadDetail {
-        try await post("api/threads/\(threadId)/prompt", ["text": text])
+        // The bridge may have to start the agent again and resume the session first.
+        try await post("api/threads/\(threadId)/prompt", ["text": text], timeout: 45)
     }
 
     @discardableResult

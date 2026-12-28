@@ -3,6 +3,11 @@ import WatchKit
 
 struct ThreadListView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("showOutsideThreads") private var showOutside = false
+    @State private var outside: [(host: Host, thread: OutsideThread)] = []
+    @State private var loadingOutside = false
+    /// Hosts or agents that couldn't be asked, and why.
+    @State private var outsideProblems: [String] = []
 
     var body: some View {
         let rows = model.allThreads
@@ -44,9 +49,64 @@ struct ThreadListView: View {
                     }
                 }
             }
+            outsideSection
         }
         .navigationTitle("Threads")
-        .refreshable { await model.refreshAll() }
+        .refreshable {
+            await model.refreshAll()
+            await loadOutside()
+        }
+        .task(id: showOutside) { await loadOutside() }
+    }
+
+    /// Threads started outside AgentOverwatch, when you've asked to see them. Off by default:
+    /// listing them starts every agent on the host.
+    @ViewBuilder private var outsideSection: some View {
+        Section {
+            Toggle("Show threads from elsewhere", isOn: $showOutside).font(.footnote)
+            if showOutside {
+                ForEach(outside, id: \.thread.id) { row in
+                    NavigationLink(value: Route.outsideThread(hostID: row.host.id, row.thread)) {
+                        OutsideThreadRow(thread: row.thread, hostName: model.hosts.count > 1 ? row.host.name : nil)
+                    }
+                }
+                if loadingOutside && outside.isEmpty {
+                    HStack {
+                        ProgressView().frame(width: 20)
+                        Text("Asking your agents…").font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else if outside.isEmpty && outsideProblems.isEmpty {
+                    Text("None in the directories you allow.").font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(outsideProblems, id: \.self) { Text($0).font(.caption2).foregroundStyle(.secondary) }
+            }
+        } footer: {
+            if !showOutside { Text("Ones you started in an agent's own app, a terminal or an editor.") }
+        }
+    }
+
+    private func loadOutside() async {
+        guard showOutside else { return }
+        loadingOutside = true
+        defer { loadingOutside = false }
+        var found: [(host: Host, thread: OutsideThread)] = []
+        var problems: [String] = []
+        for host in model.hosts {
+            guard let client = model.client(for: host.id) else { continue }
+            do {
+                let r = try await client.outsideThreads()
+                found += r.sessions.map { (host, $0) }
+                problems += r.failed.map { "Couldn't ask \($0)." }
+            } catch BridgeError.http(404, _) {
+                problems.append("The bridge on \(host.name) is too old for this. Update it (see the README).")
+            } catch {
+                if Task.isCancelled { return } // you left, or turned it off
+                model.dropConnectionIfDead(error, hostID: host.id)
+                problems.append("\(host.name): \(error.localizedDescription)")
+            }
+        }
+        outside = found.sorted { $0.thread.updatedAt > $1.thread.updatedAt }
+        outsideProblems = problems
     }
 
     private func link(_ row: (host: Host, thread: ThreadSummary)) -> some View {
@@ -100,6 +160,71 @@ struct ThreadRow: View {
     }
 }
 
+struct OutsideThreadRow: View {
+    let thread: OutsideThread
+    let hostName: String?
+
+    var body: some View {
+        // Agents that work remotely have no directory: theirs is just the agent's name again.
+        let place = [thread.directoryName == thread.agentName ? nil : thread.directoryName, hostName].compactMap { $0 }
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                AgentIcon(kind: thread.agentKind, name: thread.agentName)
+                Text(thread.agentName).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(shortAge(thread.updatedDate))
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+            Text(thread.title).font(.headline).lineLimit(2)
+            if !place.isEmpty {
+                Text(place.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// Opens a thread from elsewhere on the bridge, then shows it like any other.
+struct OutsideThreadView: View {
+    let hostID: UUID
+    let thread: OutsideThread
+
+    @Environment(AppModel.self) private var model
+    @State private var threadID: String?
+    @State private var error: String?
+
+    var body: some View {
+        if let threadID {
+            ThreadDetailView(hostID: hostID, threadID: threadID)
+        } else {
+            List {
+                Text(thread.title).font(.headline).listRowBackground(Color.clear)
+                if let error {
+                    Text(error).font(.footnote).foregroundStyle(Theme.halt)
+                    Button("Try again") { Task { await open() } }
+                } else {
+                    HStack {
+                        ProgressView().frame(width: 20)
+                        Text("Loading from \(thread.agentName)…").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Thread")
+            .task { await open() }
+        }
+    }
+
+    private func open() async {
+        guard let client = model.client(for: hostID) else { error = "Host not configured"; return }
+        error = nil
+        do {
+            threadID = try await client.openOutside(thread).id
+        } catch {
+            if Task.isCancelled { return }
+            model.dropConnectionIfDead(error, hostID: hostID)
+            self.error = error.localizedDescription
+        }
+    }
+}
 
 struct ThreadDetailView: View {
     let hostID: UUID
@@ -265,6 +390,10 @@ struct ThreadDetailView: View {
                         .font(.footnote)
                         .disabled(busy)
                 }
+            } footer: {
+                if d.status == .opened {
+                    Text("Replying adds it to your threads. Wait if it's still running somewhere else.")
+                }
             }
         }
         // Below the reply box, so a linked PR doesn't push it a screen further down.
@@ -304,9 +433,12 @@ struct ThreadDetailView: View {
         } header: {
             if !d.settings.isEmpty { Text("Settings") }
         }
-        Section {
-            Button(role: .destructive) { confirmClose = true } label: {
-                Label("Delete thread", systemImage: "trash")
+        // One you're only reading isn't on your list, so there's nothing to delete.
+        if d.status != .opened {
+            Section {
+                Button(role: .destructive) { confirmClose = true } label: {
+                    Label("Delete thread", systemImage: "trash")
+                }
             }
         }
     }

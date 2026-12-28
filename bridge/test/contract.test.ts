@@ -101,6 +101,17 @@ describe("contract", () => {
     contract("thread-question.json", normalize(await get(`/api/threads/${question.id}`)));
   });
 
+  test("threads from elsewhere: the list, and one opened", async () => {
+    const listed = [{ sessionId: "s1", cwd: "/", title: "Triage the backlog", updatedAt: "2026-12-01T10:00:00Z" }];
+    const cloud = {
+      ...config,
+      agents: [{ ...config.agents[0]!, env: { MOCK_LOAD_SESSION: "1", MOCK_SESSIONS: JSON.stringify(listed) } }],
+    };
+    const outside = new SessionManager(cloud, new ChangeFeed(), () => {}, null);
+    contract("outside-threads.json", normalize({ list: await outside.outsideSessions(), opened: await outside.openOutside("mock", "s1") }));
+    outside.shutdown();
+  });
+
   test("push payloads", () => {
     const base = { threadId: "t1", threadTitle: "Fix the flaky test", agentName: "Claude Code" };
     const input = { threadId: "t1", threadTitle: base.threadTitle, agentName: base.agentName, agentKind: "claude" as const, createdAt: 0 };

@@ -1,0 +1,34 @@
+{
+  "list": {
+    "sessions": [
+      {
+        "sessionId": "s1",
+        "agentId": "mock",
+        "agentName": "Mock Agent",
+        "agentKind": "mock",
+        "title": "Triage the backlog",
+        "directoryName": "Mock Agent",
+        "updatedAt": 1700000000000
+      }
+    ],
+    "failed": []
+  },
+  "opened": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "title": "Triage the backlog",
+    "agentId": "mock",
+    "agentName": "Mock Agent",
+    "agentKind": "mock",
+    "directoryName": "Mock Agent",
+    "status": "opened",
+    "updatedAt": 1700000000000,
+    "preview": "Earlier answer, see https://github.com/acme/app/pull/7",
+    "links": [
+      {
+        "kind": "github_pr",
+        "id": "acme/app#7",
+        "url": "https://github.com/acme/app/pull/7"
+      }
+    ]
+  }
+}

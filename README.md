@@ -136,7 +136,7 @@ overwatch token                 Print the admin token (for curl and the simulato
 overwatch --version             Print the version
 ```
 
-Everything lives in `~/.agent-overwatch/`: the config, threads, paired devices, keys and, for the daemon, `bridge.log`. To update: `pnpm add -g @jacoblee93/agent-overwatch   # or: npm install -g@latest && overwatch daemon restart`.
+Everything lives in `~/.agent-overwatch/`: the config, threads, paired devices, keys and, for the daemon, `bridge.log`. To update: `pnpm add -g @jacoblee93/agent-overwatch@latest && overwatch daemon restart` (or `npm install -g` the same package).
 
 ## More
 

@@ -5,8 +5,10 @@
  * multiple-choice question (form elicitation) instead.
  * It also exposes model / effort / mode config options, like real agents do.
  * With MOCK_LOAD_SESSION=1 it supports session/load, which (like some real agents)
- * brings the session back with default settings.
+ * brings the session back with default settings. MOCK_SESSIONS (a JSON array of session/list
+ * entries) also makes it list those, one per page, and replay a short history when loading them.
  */
+const listed: Array<{ sessionId: string; title?: string }> = JSON.parse(process.env.MOCK_SESSIONS ?? "[]");
 const sessions = new Map<string, { model: string; effort: string; mode: string }>();
 /** The system-prompt text each session was given (session/new or session/load). */
 const systemPrompts = new Map<string, string>();
@@ -79,7 +81,7 @@ async function handle(msg: any) {
           protocolVersion: Number(process.env.MOCK_PROTOCOL_VERSION ?? 1),
           agentCapabilities: {
             loadSession: process.env.MOCK_LOAD_SESSION === "1",
-            sessionCapabilities: { systemPrompt: { mode: { override: {} } } },
+            sessionCapabilities: { systemPrompt: { mode: { override: {} } }, ...(listed.length ? { list: {} } : {}) },
           },
           agentInfo: { name: "mock" },
           authMethods: [],
@@ -94,7 +96,25 @@ async function handle(msg: any) {
       send({ jsonrpc: "2.0", id, result: { sessionId: sid, configOptions: configOptions(s) } });
       return;
     }
+    case "session/list": {
+      const at = Number(params.cursor ?? 0);
+      const nextCursor = at + 1 < listed.length ? String(at + 1) : null;
+      send({ jsonrpc: "2.0", id, result: { sessions: listed.slice(at, at + 1), nextCursor } });
+      return;
+    }
     case "session/load": {
+      if (listed.some((x) => x.sessionId === params.sessionId)) {
+        const say = (sessionUpdate: string, text: string) => update(params.sessionId, { sessionUpdate, content: { type: "text", text } });
+        say("user_message_chunk", "Earlier question");
+        update(params.sessionId, {
+          sessionUpdate: "tool_call",
+          toolCallId: "old_1",
+          title: "Read app.ts",
+          kind: "read",
+          status: "completed",
+        });
+        say("agent_message_chunk", "Earlier answer, see https://github.com/acme/app/pull/7");
+      }
       const s = { model: "fast", effort: "low", mode: "default" };
       sessions.set(params.sessionId, s);
       send({ jsonrpc: "2.0", id, result: { configOptions: configOptions(s) } });

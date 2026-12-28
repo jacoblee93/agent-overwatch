@@ -18,6 +18,7 @@ import {
   type RequestPermissionOutcome,
   type RequestPermissionParams,
   type SessionConfigOption,
+  type SessionInfo,
   type SessionNotification,
   type StopReason,
   type ToolCallFields,
@@ -95,7 +96,13 @@ export interface OpenOptions {
   systemPrompt?: string;
   /** Load this session instead of starting a new one. */
   resume?: string;
+  /** With `resume`: gets the history the agent replays (by default it's ignored, since the thread already has it). */
+  onReplay?: (u: AgentUpdate) => void;
 }
+
+/** Enough for the most recent sessions, without paging through years of them. */
+const MAX_LIST_PAGES = 5;
+const LIST_TIMEOUT_MS = 30_000;
 
 const CLIENT = {
   protocolVersion: ACP_PROTOCOL_VERSION,
@@ -152,13 +159,14 @@ export class AgentSession {
     const peer = attachToProcess(proc, (m) => o.log(`${o.tag} ${m}`));
     let session: AgentSession | undefined;
     let sessionId = o.resume;
-    // A session/load replays history we already have: ignore it.
     let replaying = false;
 
     peer.onNotification("session/update", (params: SessionNotification) => {
-      if (replaying || (sessionId && params?.sessionId && params.sessionId !== sessionId)) return;
+      if (sessionId && params?.sessionId && params.sessionId !== sessionId) return;
       const u = toUpdate(params);
-      if (u) o.handlers.update(u);
+      if (!u) return;
+      if (replaying) o.onReplay?.(u);
+      else o.handlers.update(u);
     });
     peer.onRequest(
       "session/request_permission",
@@ -232,6 +240,30 @@ export class AgentSession {
       await initialize(peer);
       const res = await peer.request<NewSessionResult>("session/new", { cwd, mcpServers: [] });
       return toSettings(res.configOptions);
+    } finally {
+      clearTimeout(timer);
+      peer.close("done");
+      proc.kill();
+    }
+  }
+
+  /** The agent's sessions, including ones started elsewhere (its own app, an editor, a terminal). Empty if it can't list or load them. */
+  static async list(agent: AgentConfig, cwd: string, log: (msg: string) => void): Promise<SessionInfo[]> {
+    const proc = startProcess(agent, cwd);
+    const peer = attachToProcess(proc, (m) => log(`[${agent.id}:list] ${m}`));
+    const timer = setTimeout(() => proc.kill(), LIST_TIMEOUT_MS);
+    try {
+      const { agentCapabilities: can } = await initialize(peer);
+      if (!can?.loadSession || !can.sessionCapabilities?.list) return [];
+      const out: SessionInfo[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < MAX_LIST_PAGES; page++) {
+        const res = await peer.request<{ sessions?: SessionInfo[]; nextCursor?: string | null }>("session/list", cursor ? { cursor } : {});
+        out.push(...(res.sessions ?? []));
+        cursor = res.nextCursor ?? undefined;
+        if (!cursor) break;
+      }
+      return out;
     } finally {
       clearTimeout(timer);
       peer.close("done");

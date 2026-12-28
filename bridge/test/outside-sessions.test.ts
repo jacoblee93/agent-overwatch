@@ -1,0 +1,119 @@
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { Config } from "../src/config.ts";
+import { ChangeFeed } from "../src/events.ts";
+import { createHandler } from "../src/server.ts";
+import { SessionManager } from "../src/sessions.ts";
+import { expect } from "./expect.ts";
+
+const home = realpathSync(mkdtempSync(join(tmpdir(), "ow-outside-")));
+process.env.OVERWATCH_HOME = home;
+const project = join(home, "project");
+mkdirSync(join(project, "app"), { recursive: true });
+mkdirSync(join(home, "project-secret"));
+
+const TOKEN = "test-token-0123456789abcdefghijkl";
+const at = (day: number) => `2026-12-${String(day).padStart(2, "0")}T10:00:00.000Z`;
+const listed = [
+  { sessionId: "in-app", cwd: join(project, "app"), title: "In a subdirectory", updatedAt: at(2) },
+  { sessionId: "remote", cwd: "/", title: "Runs in the cloud", updatedAt: at(3) },
+  { sessionId: "archived", cwd: "/", title: "Archived", updatedAt: at(4), archived: true },
+  { sessionId: "elsewhere", cwd: home, title: "Not an allowed directory", updatedAt: at(5) },
+  { sessionId: "sibling", cwd: join(home, "project-secret"), title: "Same prefix, not inside", updatedAt: at(5) },
+  { sessionId: "climbs", cwd: join(project, "..") + "/project/../project-secret", title: "Climbs out", updatedAt: at(5) },
+  { sessionId: "gone", cwd: join(project, "deleted"), title: "Directory is gone", updatedAt: at(5) },
+];
+const mock = { command: process.execPath, args: [join(import.meta.dirname, "../src/mock-agent.ts")] };
+const config = {
+  hostName: "t",
+  token: TOKEN,
+  agents: [
+    { id: "cloud", name: "Cloud", ...mock, env: { MOCK_LOAD_SESSION: "1", MOCK_SESSIONS: JSON.stringify(listed) } },
+    { id: "plain", name: "Can't list", ...mock },
+    { id: "broken", name: "Broken", command: process.execPath, args: ["-e", "process.exit(1)"] },
+  ],
+  directories: [{ id: "project", name: "project", path: project }],
+} as unknown as Config;
+const saved = join(home, "threads.json");
+const sessions = new SessionManager(config, new ChangeFeed(), () => {}, saved);
+const handle = createHandler({ config, feed: new ChangeFeed(), sessions });
+const call = (path: string, body?: unknown, token = TOKEN) =>
+  handle(
+    new Request(`http://x${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  );
+const get = async (path: string): Promise<any> => (await call(path)).json();
+const ids = async () => (await get("/api/sessions")).sessions.map((s: any) => s.sessionId);
+
+after(() => {
+  sessions.shutdown();
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe("threads started outside the bridge", () => {
+  test("lists every page, newest first, only from allowed directories", async () => {
+    expect((await call("/api/sessions", undefined, "wrong")).status).toBe(401);
+    const { sessions: found, failed } = await get("/api/sessions");
+    expect(found.map((s: any) => [s.sessionId, s.directoryName, s.agentId])).toEqual([
+      ["remote", "Cloud", "cloud"],
+      ["in-app", "project", "cloud"],
+    ]);
+    expect(found[0].updatedAt).toBe(Date.parse(at(3)));
+    expect(failed).toEqual(["Broken"]);
+  });
+
+  test("won't open one that isn't offered", async () => {
+    for (const sessionId of ["elsewhere", "climbs", "archived", "made-up"])
+      expect((await call("/api/sessions/open", { agentId: "cloud", sessionId })).status).toBe(404);
+    expect((await call("/api/sessions/open", { agentId: "plain", sessionId: "remote" })).status).toBe(404);
+  });
+
+  test("reading one shows its history but doesn't make it yours; replying does", async () => {
+    const live = sessions.liveAgentCount;
+    const opened = await (await call("/api/sessions/open", { agentId: "cloud", sessionId: "remote" })).json();
+    expect(opened.status).toBe("opened");
+    const t = await get(`/api/threads/${opened.id}`);
+    expect(t.transcript.map((i: any) => i.kind)).toEqual(["user", "tool", "agent"]);
+    expect(t.links.map((l: any) => l.id)).toEqual(["acme/app#7"]);
+    expect(t.canReply).toBe(true);
+    expect(t.cwd).toBe(project); // never "/"
+    expect(sessions.liveAgentCount).toBe(live);
+    expect((await get("/api/overview")).threads).toEqual([]);
+    expect(await ids()).toContain("remote");
+
+    // Again: the same thread, reloaded rather than doubled.
+    const again = await (await call("/api/sessions/open", { agentId: "cloud", sessionId: "remote" })).json();
+    expect(again.id).toBe(opened.id);
+    expect((await get(`/api/threads/${opened.id}`)).transcript.length).toBe(3);
+
+    expect((await call(`/api/threads/${opened.id}/prompt`, { text: "no-permission" })).status).toBe(200);
+    let now: any;
+    for (let i = 0; i < 100 && now?.status !== "awaiting_reply"; i++) {
+      now = await get(`/api/threads/${opened.id}`);
+      await sleep(25);
+    }
+    expect(now.status).toBe("awaiting_reply");
+    expect(now.transcript[0].text).toBe("Earlier question"); // not replayed a second time
+    expect(now.transcript.filter((i: any) => i.kind === "user").map((i: any) => i.text)).toEqual(["Earlier question", "no-permission"]);
+    expect((await get("/api/overview")).threads.map((x: any) => x.id)).toEqual([opened.id]);
+    expect(await ids()).toEqual(["in-app"]);
+    // Opening it from a stale list goes to your thread.
+    expect((await (await call("/api/sessions/open", { agentId: "cloud", sessionId: "remote" })).json()).status).toBe("awaiting_reply");
+  });
+
+  test("ones you only read aren't saved, and are forgotten after a day", async () => {
+    const { id } = await (await call("/api/sessions/open", { agentId: "cloud", sessionId: "in-app" })).json();
+    sessions.prune(Date.now() + 3_600_000);
+    expect((await call(`/api/threads/${id}`)).status).toBe(200);
+    sessions.shutdown();
+    expect(JSON.parse(readFileSync(saved, "utf8")).some((t: any) => t.id === id)).toBe(false);
+    sessions.prune(Date.now() + 25 * 3_600_000);
+    expect((await call(`/api/threads/${id}`)).status).toBe(404);
+  });
+});
