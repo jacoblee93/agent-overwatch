@@ -98,6 +98,8 @@ export interface OpenOptions {
   resume?: string;
   /** With `resume`: gets the history the agent replays (by default it's ignored, since the thread already has it). */
   onReplay?: (u: AgentUpdate) => void;
+  /** Give up (and stop the agent) if the session isn't open by then. */
+  timeoutMs?: number;
 }
 
 /** Enough for the most recent sessions, without paging through years of them. */
@@ -160,6 +162,7 @@ export class AgentSession {
     let session: AgentSession | undefined;
     let sessionId = o.resume;
     let replaying = false;
+    const timer = o.timeoutMs ? setTimeout(() => proc.kill(), o.timeoutMs) : undefined;
 
     peer.onNotification("session/update", (params: SessionNotification) => {
       if (sessionId && params?.sessionId && params.sessionId !== sessionId) return;
@@ -228,6 +231,8 @@ export class AgentSession {
       peer.close("handshake failed");
       proc.kill();
       throw e;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

@@ -228,6 +228,8 @@ export function createHandler(deps: ServerDeps) {
       if (!action && method === "GET") {
         const limit = Number(url.searchParams.get("limit") ?? "120") || 120;
         const detail = sessions.getThread(id, limit);
+        // Answers with what it has; anything newer arrives as a change.
+        void sessions.refresh(id);
         // Linked PRs with their latest known CI/review status (from the PR list cache; no extra GitHub calls).
         const prs = deps.github?.cachedPullRequests() ?? [];
         const pullRequests = prs.filter(

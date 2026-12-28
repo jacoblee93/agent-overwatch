@@ -6,8 +6,11 @@
  * It also exposes model / effort / mode config options, like real agents do.
  * With MOCK_LOAD_SESSION=1 it supports session/load, which (like some real agents)
  * brings the session back with default settings. MOCK_SESSIONS (a JSON array of session/list
- * entries) also makes it list those, one per page, and replay a short history when loading them.
+ * entries) also makes it list those, one per page, and replay a short history when loading them,
+ * then whatever is in the MOCK_HISTORY file (a JSON array of [role, text]), if it exists.
  */
+import { existsSync, readFileSync } from "node:fs";
+
 const listed: Array<{ sessionId: string; title?: string }> = JSON.parse(process.env.MOCK_SESSIONS ?? "[]");
 const sessions = new Map<string, { model: string; effort: string; mode: string }>();
 /** The system-prompt text each session was given (session/new or session/load). */
@@ -114,6 +117,10 @@ async function handle(msg: any) {
           status: "completed",
         });
         say("agent_message_chunk", "Earlier answer, see https://github.com/acme/app/pull/7");
+        const more = process.env.MOCK_HISTORY;
+        if (more && existsSync(more))
+          for (const [role, text] of JSON.parse(readFileSync(more, "utf8")))
+            say(role === "thought" ? "agent_thought_chunk" : `${role}_message_chunk`, text);
       }
       const s = { model: "fast", effort: "low", mode: "default" };
       sessions.set(params.sessionId, s);
@@ -259,5 +266,3 @@ for await (const chunk of process.stdin) {
     void handle(msg);
   }
 }
-
-export {};

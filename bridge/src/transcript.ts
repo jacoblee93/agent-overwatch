@@ -100,6 +100,63 @@ export function upsertTool(t: HasTranscript, tc: ToolCallFields): TranscriptItem
   return item;
 }
 
+/** What was said and done, however it's split up: agents may leave thoughts and plans out of a replay, which joins the text around them. */
+function said(items: TranscriptItem[]): string {
+  return items
+    .map((i) => {
+      if (i.kind === "tool") return `[${i.id} ${i.status}]`;
+      if (i.kind === "user") return `[user ${i.text}]`;
+      return i.kind === "agent" ? i.text : "";
+    })
+    .join("")
+    .replace(/\s+/g, "");
+}
+
+/**
+ * The transcript brought up to date with the history the agent replays, for a session that may
+ * have been continued elsewhere. The replay wins, but what it doesn't have stays: notes and
+ * summaries, anything older than where it starts, and the ids of rows already on the watch.
+ * Undefined if there's nothing new, or the replay hasn't caught up with your last message
+ * (unless `lastMayBeMissing`: that message may never have reached the agent).
+ */
+export function mergeReplay(local: TranscriptItem[], replay: TranscriptItem[], lastMayBeMissing = false): TranscriptItem[] | undefined {
+  const same = (a: TranscriptItem, b: TranscriptItem) =>
+    a.kind === b.kind && (a.kind === "tool" ? a.id === b.id : a.text.trim() === b.text.trim());
+  const out: TranscriptItem[] = [];
+  let next = 0; // the first local item not dealt with yet
+  let matched = false;
+  let lastUser = -1;
+  const keepOwn = (end: number) => {
+    out.push(...local.slice(next, end).filter((i) => i.kind === "system" || i.kind === "summary" || i.kind === "user"));
+    next = Math.max(next, end);
+  };
+  for (const item of replay) {
+    const at = local.findIndex((l, i) => i >= next && same(l, item));
+    if (at < 0) {
+      if (item.kind === "user") keepOwn(local.length); // a new message comes after everything here
+      out.push(item);
+      continue;
+    }
+    if (!matched && at > 0) {
+      // The replay starts later than the transcript: keep what's older.
+      out.splice(0, out.length, ...local.slice(0, at));
+    } else keepOwn(at);
+    matched = true;
+    const mine = local[at]!;
+    if (item.kind === "user") lastUser = at;
+    out.push({ ...item, id: mine.id, at: mine.at });
+    next = at + 1;
+    // Notes right after it stay right after it.
+    let end = next;
+    while (local[end]?.kind === "system" || local[end]?.kind === "summary") end++;
+    keepOwn(end);
+  }
+  keepOwn(local.length);
+  if (!matched || said(out) === said(local)) return undefined;
+  if (!lastMayBeMissing && lastUser !== local.findLastIndex((i) => i.kind === "user")) return undefined;
+  return out.slice(-MAX_TRANSCRIPT_ITEMS);
+}
+
 export function toolItem(t: HasTranscript, toolCallId: string): TranscriptItem | undefined {
   return t.transcript.find((i) => i.id === `tool:${toolCallId}`);
 }

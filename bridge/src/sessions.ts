@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { RpcRequestError } from "./acp/connection.ts";
 import type { CreateElicitationResult, StopReason, ToolCallFields } from "./acp/types.ts";
 import { AgentSession, type AgentUpdate, type ApprovalRequest, type QuestionRequest, type ThreadSetting } from "./acp-session.ts";
@@ -102,6 +103,11 @@ export interface NeedsInputEvent {
 }
 
 const DAY_MS = 86_400_000;
+/** Re-reading a thread's history starts its agent, so not on every look. */
+const REFRESH_EVERY_MS = 15_000;
+const READ_TIMEOUT_MS = 30_000;
+/** How long a reply waits for a re-read that's under way. */
+const REPLY_WAIT_MS = 10_000;
 const isBusy = (s: ThreadStatus) => s === "working" || s === "starting" || s === "needs_input";
 
 /** The messages, tool calls and plans among an agent's updates. */
@@ -124,6 +130,10 @@ export class SessionManager {
 
   /** When you last opened each session from elsewhere, to forget the ones you only read. */
   private openedAt = new Map<string, number>();
+
+  /** Re-reads of threads' histories under way, and when each thread was last known to be current. */
+  private refreshes = new Map<string, Promise<void>>();
+  private currentAt = new Map<string, number>();
 
   private readonly config: Config;
   private readonly feed: ChangeFeed;
@@ -347,18 +357,10 @@ export class SessionManager {
       supportsLoad: true,
       transcript: [],
     };
-    // Reading must never answer anything on your behalf: whatever it asks stays unanswered.
-    const never = () => new Promise<never>(() => {});
     try {
-      const session = await AgentSession.open({
-        ...this.openOptions(t, s.agent),
-        systemPrompt: undefined,
-        handlers: { update: () => {}, approval: never, question: never, closed: () => {} },
-        resume: sessionId,
-        onReplay: (u) => applyToTranscript(t, u),
-      });
-      t.settings = session.settings;
-      session.close("read its history");
+      const read = await this.readHistory(t, s.agent);
+      t.transcript = read.transcript;
+      t.settings = read.settings;
     } catch (e) {
       throw new HttpError(502, `couldn't open it in ${s.agent.name}: ${(e as Error).message}`);
     }
@@ -369,7 +371,73 @@ export class SessionManager {
     this.collectLinks(t, transcript.plainText(t));
     this.threads.set(t.id, t);
     this.openedAt.set(t.id, Date.now());
+    this.currentAt.set(t.id, Date.now());
     return this.summarize(t);
+  }
+
+  /** A session's history as its agent has it now. Starts the agent (its own process) and stops it again. */
+  private async readHistory(t: ThreadRecord, agent: AgentConfig) {
+    const read: HasTranscript = { transcript: [] };
+    // Reading must never answer anything on your behalf: whatever it asks stays unanswered.
+    const never = () => new Promise<never>(() => {});
+    const session = await AgentSession.open({
+      ...this.openOptions(t, agent),
+      systemPrompt: undefined,
+      handlers: { update: () => {}, approval: never, question: never, closed: () => {} },
+      resume: t.acpSessionId,
+      onReplay: (u) => applyToTranscript(read, u),
+      timeoutMs: READ_TIMEOUT_MS,
+    });
+    session.close("read its history");
+    return { transcript: read.transcript, settings: session.settings };
+  }
+
+  /**
+   * You're looking at a thread: catch up in the background if it was continued elsewhere (the
+   * agent's own app, a terminal). The watch hears about it like any other change.
+   */
+  refresh(threadId: string): Promise<void> {
+    const t = this.threads.get(threadId);
+    const running = this.refreshes.get(threadId);
+    if (running) return running;
+    if (!t || isBusy(t.status) || t.status === "closed" || !t.supportsLoad || !t.acpSessionId) return Promise.resolve();
+    if (Date.now() - (this.currentAt.get(t.id) ?? 0) < REFRESH_EVERY_MS) return Promise.resolve();
+    const done = this.catchUp(t)
+      .catch((e) => this.log(`[${t.agentId}:${t.id.slice(0, 8)}] couldn't check for newer messages: ${(e as Error).message}`))
+      .finally(() => {
+        this.refreshes.delete(t.id);
+        this.currentAt.set(t.id, Date.now());
+      });
+    this.refreshes.set(t.id, done);
+    return done;
+  }
+
+  private async catchUp(t: ThreadRecord) {
+    const { status, updatedAt } = t;
+    const read = await this.readHistory(t, this.resumable(t));
+    // You replied, or something else happened to it meanwhile: that wins.
+    if (this.threads.get(t.id) !== t || t.status !== status || t.updatedAt !== updatedAt) return;
+    const merged = transcript.mergeReplay(t.transcript, read.transcript, status === "error");
+    if (!merged) return;
+    t.transcript = merged;
+    // An agent still attached from your last reply doesn't know about the new messages: the next
+    // reply loads the session again.
+    this.teardown(t.id);
+    if (t.status === "error" || t.status === "disconnected") {
+      t.status = "awaiting_reply";
+      t.error = undefined;
+    }
+    this.collectLinks(t, transcript.plainText(t));
+    this.changed(t);
+  }
+
+  /** Before acting on a thread: let a re-read finish, so the agent works from the latest. */
+  private async settled(threadId: string) {
+    const running = this.refreshes.get(threadId);
+    if (!running) return;
+    const waited = new AbortController();
+    await Promise.race([running, sleep(REPLY_WAIT_MS, undefined, { signal: waited.signal }).catch(() => {})]);
+    waited.abort();
   }
 
   /** The thread of yours that a session belongs to, if any. */
@@ -383,6 +451,7 @@ export class SessionManager {
     const t = this.mustGet(threadId);
     const body = text.trim();
     if (!body) throw new HttpError(400, "text is required");
+    await this.settled(t.id);
     if (isBusy(t.status)) throw new HttpError(409, "agent is still working; cancel it first or wait for its turn to end");
     if (t.status === "closed") throw new HttpError(409, "thread is closed");
 
@@ -406,6 +475,7 @@ export class SessionManager {
 
   async setSetting(threadId: string, settingId: string, value: string) {
     const t = this.mustGet(threadId);
+    await this.settled(t.id);
     if (t.status === "closed") throw new HttpError(409, "thread is closed");
     const known = t.settings?.find((x) => x.id === settingId);
     if (!known) throw new HttpError(400, `unknown setting "${settingId}"`);
@@ -616,6 +686,7 @@ export class SessionManager {
     session
       .prompt(text)
       .then((stopReason) => {
+        this.currentAt.set(t.id, Date.now());
         t.stopReason = stopReason;
         if (t.status === "closed" || t.status === "done") return;
         t.status = "awaiting_reply";

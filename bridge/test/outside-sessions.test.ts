@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -26,6 +26,8 @@ const listed = [
   { sessionId: "climbs", cwd: join(project, "..") + "/project/../project-secret", title: "Climbs out", updatedAt: at(5) },
   { sessionId: "gone", cwd: join(project, "deleted"), title: "Directory is gone", updatedAt: at(5) },
 ];
+/** What the session has beyond the mock's own history: written when it's "continued elsewhere". */
+const history = join(home, "history.json");
 const mock = { command: process.execPath, args: [join(import.meta.dirname, "../src/mock-agent.ts")] };
 /** Notes each start of the agent, then runs it. */
 const counted = [
@@ -37,7 +39,13 @@ const config = {
   hostName: "t",
   token: TOKEN,
   agents: [
-    { id: "cloud", name: "Cloud", ...mock, args: counted, env: { MOCK_LOAD_SESSION: "1", MOCK_SESSIONS: JSON.stringify(listed) } },
+    {
+      id: "cloud",
+      name: "Cloud",
+      ...mock,
+      args: counted,
+      env: { MOCK_LOAD_SESSION: "1", MOCK_SESSIONS: JSON.stringify(listed), MOCK_HISTORY: history },
+    },
     { id: "plain", name: "Can't list", ...mock },
     {
       id: "broken",
@@ -132,6 +140,54 @@ describe("threads started outside the bridge", () => {
     expect(await ids()).toEqual(["in-app"]);
     // Opening it from a stale list goes to your thread.
     expect((await (await call("/api/sessions/open", { agentId: "cloud", sessionId: "remote" })).json()).status).toBe("awaiting_reply");
+  });
+
+  test("a thread of yours that was continued elsewhere catches up when you look at it", async (t) => {
+    const id = (await get("/api/overview")).threads[0].id;
+    const before = await get(`/api/threads/${id}`);
+    const answer = before.transcript.filter((i: any) => i.kind === "agent").map((i: any) => i.text);
+    const [start, end] = answer.slice(1);
+    const texts = (d: any) => d.transcript.filter((i: any) => i.kind === "user" || i.kind === "agent").map((i: any) => i.text);
+    expect(sessions.liveAgentCount).toBe(1); // still attached from the reply
+
+    // Nothing new yet: it's left alone, agent and all.
+    // (Replayed without the plan, so the answer comes in one piece.)
+    writeFileSync(
+      history,
+      JSON.stringify([
+        ["user", "no-permission"],
+        ["agent", start + end],
+      ]),
+    );
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 60_000 });
+    await sessions.refresh(id);
+    expect(await get(`/api/threads/${id}`)).toEqual(before);
+    expect(sessions.liveAgentCount).toBe(1);
+
+    const mine = [
+      ["user", "no-permission"],
+      ["agent", start],
+      ["thought", "Hm"],
+      ["agent", end],
+    ];
+    writeFileSync(history, JSON.stringify([...mine, ["user", "Asked on the laptop"], ["agent", "Answered on the laptop"]]));
+    await sessions.refresh(id); // just checked, so not again yet
+    expect(texts(await get(`/api/threads/${id}`))).toEqual(texts(before));
+    t.mock.timers.setTime(Date.now() + 60_000);
+    // Looking at it answers right away, then catches up. A reply meanwhile waits for that.
+    expect(texts(await get(`/api/threads/${id}`))).toEqual(texts(before));
+    expect((await call(`/api/threads/${id}/prompt`, { text: "ask" })).status).toBe(200);
+    const after = await get(`/api/threads/${id}`);
+    expect(texts(after).slice(0, texts(before).length + 3)).toEqual([
+      ...texts(before),
+      "Asked on the laptop",
+      "Answered on the laptop",
+      "ask",
+    ]);
+    // Rows already on the watch keep their ids, and the bridge's own notes stay.
+    const kept = new Set(after.transcript.map((i: any) => i.id));
+    expect(before.transcript.filter((i: any) => i.kind !== "plan" && !kept.has(i.id))).toEqual([]);
+    sessions.cancel(id);
   });
 
   test("ones you only read aren't saved, and are forgotten after a day", async () => {
