@@ -532,15 +532,6 @@ struct Host: Codable, Hashable, Identifiable {
         self.caCertificate = caCertificate
         self.deviceID = deviceID
     }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(UUID.self, forKey: .id)
-        name = try c.decode(String.self, forKey: .name)
-        baseURL = try c.decode(URL.self, forKey: .baseURL)
-        auth = try c.decodeIfPresent(Auth.self, forKey: .auth) ?? .token
-        caCertificate = try c.decodeIfPresent(Data.self, forKey: .caCertificate)
-    }
 }
 
 /// Something in the inbox that is waiting on you.

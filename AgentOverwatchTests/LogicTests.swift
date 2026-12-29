@@ -105,6 +105,15 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(Pairing.pairingURL(from: "localhost")?.absoluteString, "https://localhost:7880")
     }
 
+    /// The device id must survive a relaunch, or a re-pair can't revoke the pairing it replaces.
+    func testSavedHostKeepsEveryField() throws {
+        let host = Host(
+            id: UUID(), name: "My Mac", baseURL: URL(string: "https://my-mac.tailnet.ts.net")!,
+            auth: .mtls, caCertificate: Data([1, 2, 3]), deviceID: "00000000-0000-4000-8000-000000000001"
+        )
+        XCTAssertEqual(try JSONDecoder().decode(Host.self, from: JSONEncoder().encode(host)), host)
+    }
+
     // MARK: Host problems
 
     func testCancelledIsOnlyAProblemWhenTheDelegateRefusedTheHandshake() {
