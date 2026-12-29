@@ -27,6 +27,20 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Tell the iPhone app how pairing with its code is going, so it can show it.
+    func report(_ update: PairingUpdate) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else { return }
+        guard session.isReachable else {
+            session.transferUserInfo(update.message)
+            return
+        }
+        session.sendMessage(update.message, replyHandler: nil) { _ in
+            session.transferUserInfo(update.message)
+        }
+    }
+
     private func received(_ message: [String: Any]) {
         guard let link = PairingLink(message: message) else { return }
         Task { @MainActor in await AppModel.shared.pairFromPhone(link) }

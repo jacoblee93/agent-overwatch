@@ -90,6 +90,16 @@ final class LogicTests: XCTestCase {
         XCTAssertNil(PairingLink(message: message))
     }
 
+    func testPairingUpdateRoundTrip() {
+        for state in [PairingUpdate.State.pairing, .paired, .failed("Wrong code")] {
+            let update = PairingUpdate(code: "123412341234", state: state)
+            XCTAssertEqual(PairingUpdate(message: update.message), update)
+        }
+        XCTAssertNil(PairingUpdate(message: ["kind": "pairing", "code": "1234", "state": "paired"]))
+        XCTAssertNil(PairingUpdate(message: ["kind": "pairing", "code": "123412341234", "state": "other"]))
+        XCTAssertNil(PairingUpdate(message: PairingLink(host: "my-mac", code: "123412341234", name: "")!.message))
+    }
+
     func testPairingURLFromTypedAddress() {
         XCTAssertEqual(Pairing.pairingURL(from: "my-mac.tailnet.ts.net")?.absoluteString, "https://my-mac.tailnet.ts.net:8443")
         XCTAssertEqual(Pairing.pairingURL(from: "localhost")?.absoluteString, "https://localhost:7880")

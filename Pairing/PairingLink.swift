@@ -38,6 +38,47 @@ struct PairingLink: Equatable {
     }
 }
 
+/// How pairing is going, sent from the watch to the iPhone app that handed over the code.
+struct PairingUpdate: Equatable {
+    enum State: Equatable {
+        case pairing, paired, failed(String)
+    }
+
+    /// The code this is about, so an update for an older one is ignored.
+    let code: String
+    let state: State
+
+    init(code: String, state: State) {
+        self.code = code
+        self.state = state
+    }
+
+    var message: [String: Any] {
+        var out: [String: Any] = ["kind": "pairing", "code": code]
+        switch state {
+        case .pairing: out["state"] = "pairing"
+        case .paired: out["state"] = "paired"
+        case let .failed(reason):
+            out["state"] = "failed"
+            out["reason"] = String(reason.prefix(300))
+        }
+        return out
+    }
+
+    init?(message: [String: Any]) {
+        guard message["kind"] as? String == "pairing",
+              let code = message["code"] as? String,
+              code.range(of: #"^[0-9]{12}$"#, options: .regularExpression) != nil else { return nil }
+        switch message["state"] as? String {
+        case "pairing": state = .pairing
+        case "paired": state = .paired
+        case "failed": state = .failed(String((message["reason"] as? String ?? "").prefix(300)))
+        default: return nil
+        }
+        self.code = code
+    }
+}
+
 /// A Mac the watch is paired with, as the iPhone app shows it. The watch sends the list in its
 /// WatchConnectivity application context whenever it changes. No credentials: names and status only.
 struct PairedMac: Codable, Equatable, Identifiable {

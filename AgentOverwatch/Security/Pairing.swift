@@ -101,7 +101,8 @@ enum Pairing {
     }
 
     /// `replaces`: this watch's old device id on the bridge, when re-pairing it; the bridge revokes it.
-    static func pair(pairURL: URL, code rawCode: String, deviceName: String, hostID: UUID, replaces: String? = nil) async throws -> Result {
+    /// `scanned`: the code came from the host's QR code, so the host already knows it.
+    static func pair(pairURL: URL, code rawCode: String, deviceName: String, hostID: UUID, replaces: String? = nil, scanned: Bool = false) async throws -> Result {
         let code = rawCode.filter(\.isNumber)
         guard code.count == 12 else { throw PairingError.badCode }
         let codeKey = SymmetricKey(data: Data(code.utf8))
@@ -165,6 +166,10 @@ enum Pairing {
                     status = 0
                 }
                 guard [0, 202, 401, 410].contains(status) else { break }
+                // A scanned code can't become right by waiting: it was used, ran out or was replaced.
+                if scanned, status != 0 {
+                    throw PairingError.rejected("This code was already used or has run out.")
+                }
                 guard Date() < deadline else {
                     throw PairingError.rejected("Timed out waiting for the code on the host. Tap Pair to try again.")
                 }

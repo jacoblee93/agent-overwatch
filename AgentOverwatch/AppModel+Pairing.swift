@@ -9,25 +9,39 @@ enum PhonePairing: Equatable {
 extension AppModel {
     /// A pairing link the iPhone app handed over (from `overwatch pair`'s QR code).
     func pairFromPhone(_ link: PairingLink) async {
-        // The same hand-off can arrive twice (message, then the queued copy).
-        guard link.code != lastPhoneCode else { return }
+        // The same code can arrive twice: a message and its queued copy, or a second scan.
+        // One that failed may be tried again.
+        if link.code == lastPhoneCode {
+            if case .pairing = phonePairing { return }
+            if lastPhoneCodePaired {
+                PhoneLink.shared.report(.init(code: link.code, state: .paired))
+                return
+            }
+        }
         lastPhoneCode = link.code
+        lastPhoneCodePaired = false
         let label = link.name.isEmpty ? link.host : link.name
         guard let url = Pairing.pairingURL(from: link.host) else {
-            phonePairing = .failed("\(link.host) can't be used for pairing.")
+            let reason = "\(link.host) can't be used for pairing."
+            phonePairing = .failed(reason)
+            PhoneLink.shared.report(.init(code: link.code, state: .failed(reason)))
             return
         }
         phonePairing = .pairing(label)
+        PhoneLink.shared.report(.init(code: link.code, state: .pairing))
         // Already paired with this Mac: pair it again in place (same name, new certificate).
         let existing = hosts.first { $0.baseURL.host() == url.host() }
         do {
-            try await pairHost(name: existing?.name ?? link.name, pairURL: url, code: link.code, replacing: existing?.id)
+            try await pairHost(name: existing?.name ?? link.name, pairURL: url, code: link.code, replacing: existing?.id, scanned: true)
             phonePairing = .paired(label)
+            if lastPhoneCode == link.code { lastPhoneCodePaired = true }
+            PhoneLink.shared.report(.init(code: link.code, state: .paired))
             WKInterfaceDevice.current().play(.success)
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             if phonePairing == .paired(label) { phonePairing = nil }
         } catch {
             phonePairing = .failed(error.localizedDescription)
+            PhoneLink.shared.report(.init(code: link.code, state: .failed(error.localizedDescription)))
             WKInterfaceDevice.current().play(.failure)
         }
     }
@@ -36,11 +50,11 @@ extension AppModel {
     /// With `replacing`, re-pairs an existing host (same address and name) after its certificate
     /// stopped working: the bridge revokes the old device, and the old credentials here are only
     /// deleted once the new ones are saved.
-    func pairHost(name: String, pairURL: URL, code: String, replacing oldID: UUID? = nil) async throws {
+    func pairHost(name: String, pairURL: URL, code: String, replacing oldID: UUID? = nil, scanned: Bool = false) async throws {
         let id = UUID()
         let deviceName = Pairing.sanitizedDeviceName(WKInterfaceDevice.current().name)
         let replaces = oldID.flatMap { host($0)?.deviceID }
-        let result = try await Pairing.pair(pairURL: pairURL, code: code, deviceName: deviceName, hostID: id, replaces: replaces)
+        let result = try await Pairing.pair(pairURL: pairURL, code: code, deviceName: deviceName, hostID: id, replaces: replaces, scanned: scanned)
         var host = Host(
             id: id,
             name: name.isEmpty ? result.hostName : name,

@@ -36,6 +36,7 @@ final class AppModel {
     /// Progress of a pairing the iPhone app handed over (see AppModel+Pairing).
     var phonePairing: PhonePairing?
     @ObservationIgnored var lastPhoneCode: String?
+    @ObservationIgnored var lastPhoneCodePaired = false
 
     @ObservationIgnored let connections = BridgeConnections()
     @ObservationIgnored let push = PushRegistrar()
