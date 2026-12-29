@@ -1,8 +1,8 @@
 import SwiftUI
 import WatchConnectivity
 
-/// The iPhone app: a scanner for `overwatch pair`'s QR code (through the Camera app, which
-/// opens agentoverwatch://pair links here), handing the address and code to the watch.
+/// The iPhone app: a scanner for `overwatch pair`'s QR code (in the app, or through the
+/// Camera app, which opens agentoverwatch://pair links here), handing the address and code to the watch.
 /// It also shows the Macs the watch is paired with, and how they're doing (the watch sends that).
 @main
 struct CompanionApp: App {
@@ -53,6 +53,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private(set) var attempt: PairingAttempt?
     /// Whether the pairing sheet is up. Closing it doesn't stop the pairing.
     var showsAttempt = false
+    var showsScanner = false
+    /// A link that came in while the scanner was up: opened once it has closed.
+    private var scanned: URL?
     var watchPaired = false
     var watchAppInstalled = false
     /// The Macs the watch is paired with, from its last update (nil until it has sent one).
@@ -73,6 +76,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
     }
 
     @MainActor func open(_ url: URL) {
+        // One sheet at a time.
+        if showsScanner {
+            scanned = url
+            showsScanner = false
+            return
+        }
         showsAttempt = true
         guard let link = PairingLink(url: url) else {
             timeout?.cancel()
@@ -80,6 +89,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
             return
         }
         send(link)
+    }
+
+    @MainActor func scannerClosed() {
+        guard let url = scanned else { return }
+        scanned = nil
+        open(url)
     }
 
     @MainActor func retry() {
@@ -300,6 +315,9 @@ struct CompanionView: View {
             .navigationTitle("AgentOverwatch")
         }
         .tint(.beacon)
+        .sheet(isPresented: $link.showsScanner, onDismiss: link.scannerClosed) {
+            ScannerSheet().environment(link).tint(.beacon)
+        }
         .sheet(isPresented: $link.showsAttempt, onDismiss: link.sheetClosed) {
             PairingSheet().environment(link).tint(.beacon)
         }
@@ -334,8 +352,20 @@ struct CompanionView: View {
                     .font(.body.weight(.semibold))
             }
             .padding(.leading, 26)
-            step(2, "On your Mac, run `overwatch pair`. Point this iPhone's **Camera** at the QR code it shows, and tap **Open in AgentOverwatch**.")
-            step(3, "Keep AgentOverwatch open on your watch. It pairs on its own.")
+            step(2, "Open AgentOverwatch on your watch.")
+            step(3, "On your Mac, run `overwatch pair`, then scan the QR code it shows. Your watch pairs on its own.")
+            Button { link.showsScanner = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "qrcode.viewfinder")
+                    Text("Scan Code")
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding(.top, 4)
         }
     }
 

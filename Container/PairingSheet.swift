@@ -107,7 +107,7 @@ struct PairingSheet: View {
     @ViewBuilder private func buttons(_ attempt: PairingAttempt) -> some View {
         VStack(spacing: 12) {
             if case .failed = attempt.phase, attempt.link != nil {
-                Button { link.retry() } label: { Text("Try Again").frame(maxWidth: .infinity) }
+                Button { link.retry() } label: { Text("Try Again").foregroundStyle(.black).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
             }
             if attempt.isFinished {

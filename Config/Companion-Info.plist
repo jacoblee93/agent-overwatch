@@ -14,5 +14,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>To scan the pairing code shown on your Mac.</string>
 </dict>
 </plist>

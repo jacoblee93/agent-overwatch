@@ -129,8 +129,8 @@ enum SetupGuide {
         ),
         Step(
             title: "Pair your watch",
-            detail: "Open AgentOverwatch on your watch. On your Mac, run this, then point this iPhone's **Camera** at the QR code and tap **Open in AgentOverwatch**.",
-            plainDetail: "Open AgentOverwatch on your watch. On your Mac, run this, then point your iPhone's Camera at the QR code and tap Open in AgentOverwatch.",
+            detail: "Open AgentOverwatch on your watch. On your Mac, run this, then tap **Scan Code** on this app's first screen and point it at the QR code.",
+            plainDetail: "Open AgentOverwatch on your watch. On your Mac, run this, then tap Scan Code in the AgentOverwatch app on your iPhone and point it at the QR code.",
             commands: ["overwatch pair"]
         ),
     ]

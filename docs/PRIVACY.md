@@ -6,6 +6,10 @@ AgentOverwatch (the watch app, its iPhone companion and the complication) has no
 
 Threads, prompts, approvals, answers, agent output, Linear issues and pull requests go straight between your watch and the bridge on your own Mac, over a connection only those two can read (mutual TLS with certificates made when you pair). None of it passes through anything run by the developer.
 
+## The camera
+
+The iPhone app uses the camera only while you scan a pairing code. The picture is read on your iPhone, and nothing from it is saved or sent; the code goes to your watch. You can say no and use the iPhone's Camera app instead.
+
 ## What the push relay sees
 
 If your bridge has no Apple push key of its own, notifications go through the developer's relay (the code is in [relay/](../relay)), on Cloudflare:

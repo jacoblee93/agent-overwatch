@@ -110,7 +110,7 @@ open agent-overwatch/AgentOverwatch.xcodeproj
 
 2. Install it with TestFlight. It goes over the internet, so Xcode never has to find your watch on the network. Create the app in App Store Connect, run `scripts/testflight.sh`, and install it from the TestFlight app on your iPhone; the watch app comes with it. Step by step: [docs/BUILDING.md](docs/BUILDING.md).
 
-3. Pair: open AgentOverwatch on the watch, run `overwatch pair` on your Mac, and scan the QR code with your iPhone's camera. The iPhone app hands it to the watch, which pairs on its own.
+3. Pair: open AgentOverwatch on the watch, run `overwatch pair` on your Mac, and tap **Scan Code** in the iPhone app (or use the iPhone's Camera app). The iPhone app hands it to the watch, which pairs on its own.
 
 Push notifications for your own build need your own APNs key, through your own relay or straight from the bridge: see [docs/BUILDING.md](docs/BUILDING.md#push-notifications). Without push, the watch still checks in about every 15 minutes, and instantly whenever the app is open.
 
@@ -123,7 +123,7 @@ overwatch agents [add|remove]   ACP agents the watch can start
 overwatch daemon <cmd>          Run in the background: start | stop | restart | status | logs
 overwatch start                 Or run in the foreground (Ctrl-C to stop)
 overwatch doctor                Check the setup and explain how to fix problems
-overwatch pair                  Pair a watch: scan the QR code with your iPhone's camera
+overwatch pair                  Pair a watch: scan the QR code with the iPhone app or its camera
 overwatch pair --type           Or type the 12-digit code the watch shows
 overwatch devices               List paired watches
 overwatch revoke <id>           Revoke a paired watch (takes effect immediately)

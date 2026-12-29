@@ -75,7 +75,7 @@ All listen on `127.0.0.1` unless you change `hostname`.
 
 1. Open AgentOverwatch on the watch.
 2. Run `overwatch pair` on your Mac. It shows a QR code.
-3. Point your iPhone's camera at it and tap **Open in AgentOverwatch**. If it won't scan (some terminals stretch it), press **Enter** to open it as an image.
+3. In the iPhone app, tap **Scan Code** and point it at the code. (The iPhone's Camera app works too: tap **Open in AgentOverwatch**.) If it won't scan (some terminals stretch it), press **Enter** to open it as an image.
 
 The code is good for 5 minutes, once. The iPhone hands it to the watch over Apple's encrypted watch link; if the watch app is closed, it's delivered when you open it. The watch then makes its own key (in the Secure Enclave on real hardware), gets a client certificate for it, and pins the bridge's CA. From then on it reaches the bridge from any network, with or without your iPhone.
 
