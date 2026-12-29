@@ -51,6 +51,11 @@ export class DeviceRegistry {
     return this.cache;
   }
 
+  /** The device paired since `before` was taken. Not a matter of counting: a re-pair replaces one. */
+  added(before: ReadonlySet<string>): Device | undefined {
+    return this.list().findLast((d) => !before.has(d.id));
+  }
+
   private save(devices: Device[]) {
     const tmp = this.path + ".tmp";
     writeFileSync(tmp, JSON.stringify(devices, null, 2) + "\n", { mode: 0o600 });

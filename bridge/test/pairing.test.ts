@@ -360,10 +360,15 @@ describe("pairing", () => {
     // Only exact device ids: a prefix is refused outright.
     expect((await pair(watchRequest(tamperCode, { replaces: first.deviceId.slice(0, 8) }).body)).status).toBe(400);
 
+    const before = new Set(devices.list().map((d) => d.id));
+    expect(devices.added(before)).toBe(undefined);
     const again = (await pair(watchRequest(createPairingCode().code, { name: "Old Cert", replaces: first.deviceId }).body)).json();
     expect(again.deviceId === first.deviceId).toBe(false);
     expect(devices.list().some((d) => d.id === first.deviceId)).toBe(false);
     expect(devices.list().some((d) => d.id === again.deviceId)).toBe(true);
+    // How `overwatch pair` knows it worked: there are as many devices as before.
+    expect(devices.list().length).toBe(before.size);
+    expect(devices.added(before)?.id).toBe(again.deviceId);
   });
 
   test("five failed attempts invalidate the code; expired codes are ignored", async () => {

@@ -440,15 +440,18 @@ async function pairCommand(given: string | undefined): Promise<number> {
 
 /** Waits for a watch to pair with the armed code. */
 async function waitForWatch(code: string): Promise<number> {
-  const before = new DeviceRegistry(overwatchHome()).list().length;
+  const registry = new DeviceRegistry(overwatchHome());
+  const before = new Set(registry.list().map((d) => d.id));
   const { expiresAt } = setPairingCode(code);
   console.log("  Waiting for the watch…");
   while (Date.now() < expiresAt.getTime()) {
     await new Promise((r) => setTimeout(r, 1000));
     if (activePairingCode().ok) continue;
-    const devices = new DeviceRegistry(overwatchHome()).list();
-    if (devices.length > before) {
-      console.log(`  ✓ Paired "${devices.at(-1)!.name}". It can now reach this bridge from any network.\n`);
+    // The bridge uses up the code just before it saves the watch, so look twice.
+    if (!registry.added(before)) await new Promise((r) => setTimeout(r, 500));
+    const paired = registry.added(before);
+    if (paired) {
+      console.log(`  ✓ Paired "${paired.name}". It can now reach this bridge from any network.\n`);
       return 0;
     }
     console.log(`  ✗ The watch's code didn't match after ${MAX_PAIRING_ATTEMPTS} tries. Run \`overwatch pair\` again.\n`);
