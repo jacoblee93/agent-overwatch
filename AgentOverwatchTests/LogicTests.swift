@@ -114,6 +114,11 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Host.self, from: JSONEncoder().encode(host)), host)
     }
 
+    func testWatchVersionReachesTheIPhone() {
+        XCTAssertEqual(AppVersion.watch(from: PairedMac.context([])), AppVersion.current)
+        XCTAssertNil(AppVersion.watch(from: [:]))
+    }
+
     // MARK: Host problems
 
     func testCancelledIsOnlyAProblemWhenTheDelegateRefusedTheHandshake() {

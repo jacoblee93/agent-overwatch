@@ -96,7 +96,7 @@ struct PairedMac: Codable, Equatable, Identifiable {
     static let contextKey = "pairedMacs"
 
     static func context(_ macs: [PairedMac]) -> [String: Any] {
-        [contextKey: (try? JSONEncoder().encode(macs)) ?? Data()]
+        [contextKey: (try? JSONEncoder().encode(macs)) ?? Data(), AppVersion.contextKey: AppVersion.current]
     }
 
     static func from(context: [String: Any]) -> [PairedMac]? {

@@ -34,6 +34,9 @@ struct HostsView: View {
             NavigationLink(value: Route.addHost) {
                 Label("Add host", systemImage: "plus.circle.fill")
             }
+            Text("Version \(AppVersion.current)")
+                .font(.caption2).foregroundStyle(.secondary)
+                .listRowBackground(Color.clear)
         }
         .navigationTitle("Hosts")
     }

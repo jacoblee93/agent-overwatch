@@ -57,6 +57,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
     var watchAppInstalled = false
     /// The Macs the watch is paired with, from its last update (nil until it has sent one).
     var macs: [PairedMac]?
+    /// The version of the watch app, as of its last update.
+    var watchVersion: String?
     /// A link opened before the session finished activating (e.g. the app was launched by it).
     private var pending: PairingLink?
     /// Gives up on the current phase when nothing is heard.
@@ -180,10 +182,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         let paired = session.isPaired, installed = session.isWatchAppInstalled
         let macs = PairedMac.from(context: session.receivedApplicationContext)
+        let version = AppVersion.watch(from: session.receivedApplicationContext)
         Task { @MainActor in
             self.watchPaired = paired
             self.watchAppInstalled = installed
             if let macs { self.macs = macs }
+            if let version { self.watchVersion = version }
             if let pending = self.pending {
                 self.pending = nil
                 if state == .activated {
@@ -206,7 +210,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
 
     func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         guard let macs = PairedMac.from(context: context) else { return }
-        Task { @MainActor in self.macs = macs }
+        let version = AppVersion.watch(from: context)
+        Task { @MainActor in
+            self.macs = macs
+            self.watchVersion = version
+        }
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
@@ -280,6 +288,14 @@ struct CompanionView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                Section {
+                    LabeledContent("iPhone app", value: AppVersion.current)
+                    LabeledContent("Watch app", value: link.watchVersion ?? "Open it on your watch")
+                } header: {
+                    Text("Version")
+                }
+                .font(.footnote)
+                .textSelection(.enabled)
             }
             .navigationTitle("AgentOverwatch")
         }
