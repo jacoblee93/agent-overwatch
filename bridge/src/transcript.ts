@@ -26,9 +26,13 @@ export interface HasTranscript {
   transcript: TranscriptItem[];
   /** Tool calls made in the current turn, for its summary. */
   turnToolIds?: string[];
+  /** How many of the latest items to keep, if not MAX_TRANSCRIPT_ITEMS. */
+  maxItems?: number;
 }
 
 export const MAX_TRANSCRIPT_ITEMS = 400;
+/** For a history being read: far more than a transcript, so that it overlaps with what's here however much was added elsewhere. */
+export const MAX_HISTORY_ITEMS = 20_000;
 const MAX_ITEM_TEXT = 20_000;
 
 export function clip(s: string, n: number) {
@@ -41,7 +45,8 @@ export function push(t: HasTranscript, item: Omit<TranscriptItem, "id" | "at">) 
 }
 
 function trim(t: HasTranscript) {
-  if (t.transcript.length > MAX_TRANSCRIPT_ITEMS) t.transcript.splice(0, t.transcript.length - MAX_TRANSCRIPT_ITEMS);
+  const max = t.maxItems ?? MAX_TRANSCRIPT_ITEMS;
+  if (t.transcript.length > max) t.transcript.splice(0, t.transcript.length - max);
 }
 
 /** Streamed text: extends the last item of the same kind, or starts a new one. */
@@ -112,36 +117,72 @@ function said(items: TranscriptItem[]): string {
     .replace(/\s+/g, "");
 }
 
+const key = (i: TranscriptItem) => (i.kind === "tool" ? i.id : `${i.kind} ${i.text.trim()}`);
+
+/** Whether two transcripts have anything in common, so that they can be lined up. */
+export function overlaps(a: TranscriptItem[], b: TranscriptItem[]): boolean {
+  const keys = new Set(a.map(key));
+  return b.some((i) => keys.has(key(i)));
+}
+
 /**
- * The transcript brought up to date with the history the agent replays, for a session that may
- * have been continued elsewhere. The replay wins, but what it doesn't have stays: notes and
- * summaries, anything older than where it starts, and the ids of rows already on the watch.
- * Undefined if there's nothing new, or the replay hasn't caught up with your last message
- * (unless `lastMayBeMissing`: that message may never have reached the agent).
+ * Which local item each replayed one is (-1: none), as the longest run of matches in order: a long
+ * history repeats itself ("Continue"), so the first item that looks the same may not be the one.
+ */
+function lineUp(local: TranscriptItem[], replay: TranscriptItem[]): number[] {
+  const a = local.map(key);
+  const b = replay.map(key);
+  const width = b.length + 1;
+  // best[i * width + j]: the most matches between local from i on and the replay from j on.
+  const best = new Uint32Array((a.length + 1) * width);
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      const at = i * width + j;
+      best[at] = a[i] === b[j] ? best[at + width + 1]! + 1 : Math.max(best[at + width]!, best[at + 1]!);
+    }
+  }
+  const out = b.map(() => -1);
+  let i = 0;
+  let j = 0;
+  // Only the end of a long thread is kept, so it starts as late in the replay as it can.
+  if (a.length >= MAX_TRANSCRIPT_ITEMS) while (j < b.length && best[j + 1] === best[0]) j++;
+  while (i < a.length && j < b.length) {
+    const at = i * width + j;
+    if (a[i] === b[j]) out[j++] = i++;
+    else if (best[at + width]! >= best[at + 1]!) i++;
+    else j++;
+  }
+  return out;
+}
+
+/**
+ * The transcript brought up to date with the history the agent replays (all of it, so that they
+ * overlap), for a session that may have been continued elsewhere. The replay wins, but what it
+ * doesn't have stays: notes and summaries, anything older than where they first match, and the
+ * ids of rows already on the watch. Undefined if there's nothing new, or the replay hasn't caught
+ * up with your last message (unless `lastMayBeMissing`: that message may never have reached the agent).
  */
 export function mergeReplay(local: TranscriptItem[], replay: TranscriptItem[], lastMayBeMissing = false): TranscriptItem[] | undefined {
-  const same = (a: TranscriptItem, b: TranscriptItem) =>
-    a.kind === b.kind && (a.kind === "tool" ? a.id === b.id : a.text.trim() === b.text.trim());
-  const out: TranscriptItem[] = [];
-  let next = 0; // the first local item not dealt with yet
-  let matched = false;
+  const matches = lineUp(local, replay);
+  const first = matches.findIndex((at) => at >= 0);
+  if (first < 0) return undefined;
+  const out = local.slice(0, matches[first]);
+  let next = out.length; // the first local item not dealt with yet
   let lastUser = -1;
   const keepOwn = (end: number) => {
     out.push(...local.slice(next, end).filter((i) => i.kind === "system" || i.kind === "summary" || i.kind === "user"));
     next = Math.max(next, end);
   };
-  for (const item of replay) {
-    const at = local.findIndex((l, i) => i >= next && same(l, item));
+  for (let r = first; r < replay.length; r++) {
+    const item = replay[r]!;
+    const at = matches[r]!;
     if (at < 0) {
-      if (item.kind === "user") keepOwn(local.length); // a new message comes after everything here
+      // A new message comes after everything here that isn't matched further on.
+      if (item.kind === "user") keepOwn(matches.slice(r).find((m) => m >= 0) ?? local.length);
       out.push(item);
       continue;
     }
-    if (!matched && at > 0) {
-      // The replay starts later than the transcript: keep what's older.
-      out.splice(0, out.length, ...local.slice(0, at));
-    } else keepOwn(at);
-    matched = true;
+    keepOwn(at);
     const mine = local[at]!;
     if (item.kind === "user") lastUser = at;
     out.push({ ...item, id: mine.id, at: mine.at });
@@ -152,7 +193,7 @@ export function mergeReplay(local: TranscriptItem[], replay: TranscriptItem[], l
     keepOwn(end);
   }
   keepOwn(local.length);
-  if (!matched || said(out) === said(local)) return undefined;
+  if (said(out) === said(local)) return undefined;
   if (!lastMayBeMissing && lastUser !== local.findLastIndex((i) => i.kind === "user")) return undefined;
   return out.slice(-MAX_TRANSCRIPT_ITEMS);
 }

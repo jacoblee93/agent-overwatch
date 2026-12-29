@@ -21,7 +21,7 @@ import { describeQuestions } from "./questions.ts";
 import { type OutsideSession, OutsideSessions } from "./outside-sessions.ts";
 import { ThreadStore } from "./thread-store.ts";
 import * as transcript from "./transcript.ts";
-import { clip, type HasTranscript, MAX_TRANSCRIPT_ITEMS, type ThreadLink } from "./transcript.ts";
+import { clip, type HasTranscript, MAX_HISTORY_ITEMS, MAX_TRANSCRIPT_ITEMS, type ThreadLink } from "./transcript.ts";
 import { createWorktree, planWorktree, removeWorktree, type Worktree, type WorktreePlan } from "./worktrees.ts";
 
 export type { ThreadSetting } from "./acp-session.ts";
@@ -359,7 +359,7 @@ export class SessionManager {
     };
     try {
       const read = await this.readHistory(t, s.agent);
-      t.transcript = read.transcript;
+      t.transcript = read.transcript.slice(-MAX_TRANSCRIPT_ITEMS);
       t.settings = read.settings;
     } catch (e) {
       throw new HttpError(502, `couldn't open it in ${s.agent.name}: ${(e as Error).message}`);
@@ -375,9 +375,9 @@ export class SessionManager {
     return this.summarize(t);
   }
 
-  /** A session's history as its agent has it now. Starts the agent (its own process) and stops it again. */
+  /** A session's whole history as its agent has it now. Starts the agent (its own process) and stops it again. */
   private async readHistory(t: ThreadRecord, agent: AgentConfig) {
-    const read: HasTranscript = { transcript: [] };
+    const read: HasTranscript = { transcript: [], maxItems: MAX_HISTORY_ITEMS };
     // Reading must never answer anything on your behalf: whatever it asks stays unanswered.
     const never = () => new Promise<never>(() => {});
     const session = await AgentSession.open({
@@ -418,7 +418,11 @@ export class SessionManager {
     // You replied, or something else happened to it meanwhile: that wins.
     if (this.threads.get(t.id) !== t || t.status !== status || t.updatedAt !== updatedAt) return;
     const merged = transcript.mergeReplay(t.transcript, read.transcript, status === "error");
-    if (!merged) return;
+    if (!merged) {
+      if (read.transcript.length && !transcript.overlaps(t.transcript, read.transcript))
+        this.log(`[${t.agentId}:${t.id.slice(0, 8)}] its agent's history has nothing in common with what's here, so it's left as it was`);
+      return;
+    }
     t.transcript = merged;
     // An agent still attached from your last reply doesn't know about the new messages: the next
     // reply loads the session again.

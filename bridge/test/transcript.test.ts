@@ -60,6 +60,31 @@ describe("catching up with a replayed history", () => {
     expect(mergeReplay(merged!, replay, true)).toBe(undefined);
   });
 
+  test("a long thread that moved on a lot elsewhere, with messages that repeat", () => {
+    const tools = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, n) => item("tool", "", { id: `tool:${from + n}`, status: "completed" }));
+    const history = [...items("u:Continue"), ...tools(0, 500), ...items("u:Continue"), ...tools(500, 800)];
+    const local = history.slice(-400);
+    // Nothing new: the older part isn't news, even when the oldest row here also appears earlier.
+    expect(mergeReplay(local, history)).toBe(undefined);
+    const fromRepeat = [...items("u:Continue"), ...tools(500, 899)];
+    expect(mergeReplay(fromRepeat, [...items("u:Continue"), ...tools(0, 500), ...fromRepeat])).toBe(undefined);
+    // More than a whole transcript's worth of news.
+    const more = [...history, ...items("u:Continue"), ...tools(800, 1300), ...items("a:end")];
+    const merged = mergeReplay(local, more)!;
+    expect(merged.map((i) => i.id)).toEqual(more.slice(-400).map((i) => i.id));
+    expect(mergeReplay(merged, more)).toBe(undefined);
+  });
+
+  test("a short thread where you said the same thing again", () => {
+    expect(show(mergeReplay(items("u:hi", "a:hello"), items("u:hi", "a:hello", "u:hi", "a:hello")))).toEqual([
+      "u:hi",
+      "a:hello",
+      "u:hi",
+      "a:hello",
+    ]);
+  });
+
   test("an unrelated history changes nothing", () => {
     expect(mergeReplay(items("u:1", "a:1"), items("u:9", "a:9"), true)).toBe(undefined);
   });

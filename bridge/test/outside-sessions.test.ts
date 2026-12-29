@@ -187,7 +187,34 @@ describe("threads started outside the bridge", () => {
     // Rows already on the watch keep their ids, and the bridge's own notes stay.
     const kept = new Set(after.transcript.map((i: any) => i.id));
     expect(before.transcript.filter((i: any) => i.kind !== "plan" && !kept.has(i.id))).toEqual([]);
+    const until = async (status: string) => {
+      for (let n = 0; n < 200 && (await get(`/api/threads/${id}`)).status !== status; n++) await sleep(25);
+    };
+    await until("needs_input");
     sessions.cancel(id);
+    await until("awaiting_reply");
+
+    // It went on for longer than the bridge keeps.
+    const more = Array.from({ length: 300 }, (_, n) => [
+      ["user", `More ${n}`],
+      ["agent", `Done ${n}`],
+    ]).flat();
+    writeFileSync(
+      history,
+      JSON.stringify([
+        ...mine,
+        ["user", "Asked on the laptop"],
+        ["agent", "Answered on the laptop"],
+        ["user", "ask"],
+        ["agent", "answer: cancel"],
+        ...more,
+      ]),
+    );
+    t.mock.timers.setTime(Date.now() + 60_000);
+    await sessions.refresh(id);
+    const caughtUp = texts(await get(`/api/threads/${id}?limit=400`));
+    expect(caughtUp.length).toBe(400);
+    expect(caughtUp.at(-1)).toBe("Done 299");
   });
 
   test("ones you only read aren't saved, and are forgotten after a day", async () => {
